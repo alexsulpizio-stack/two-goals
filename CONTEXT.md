@@ -26,23 +26,22 @@ The app is mid-overhaul, not in maintenance. Al dislikes the existing flow — i
 - **Production fails closed.** If `GUIDE_ACCESS_PASSWORD` is missing or too short, Guide does not make AI requests.
 - **Unlock attempts and Guide requests are rate limited.** These are process-local safeguards, so the password still needs to be long and unique.
 - **AI credentials remain server-side.** The browser calls `/api/guide`; it does not receive the OpenAI or Gateway credential.
-- **Deployment action required:** add `GUIDE_ACCESS_PASSWORD` to the Vercel project environment before expecting Guide to unlock in production.
+- **Verified in production (Dec 2, 2026):** `GUIDE_ACCESS_PASSWORD` is configured (`/api/guide/access` reports `configured: true`), and unauthenticated `GET` and `POST /api/guide` both return 401 `guide_locked`.
 
 ---
 
 ## Check these first
 
-- **Set and verify `GUIDE_ACCESS_PASSWORD` in Vercel.** Then confirm the production unlock flow works and an unauthenticated `/api/guide` request returns 401.
-- **Spending cap on the OpenAI key**, given auto-merge and auto-deploy are both on.
-- **Repo HEAD vs. production** — confirm they're in sync after the security deployment.
+- **Spending cap on the OpenAI key**, given auto-merge and auto-deploy are both on. Only Al can set this in the OpenAI dashboard.
+- **Production unlock with the real password** — the locked state is verified; a signed-in unlock and one Guide answer still need Al to enter the password.
 
 ---
 
 ## Open work
 
 - **AI architecture undecided.** Vercel AI Gateway refused requests without a card on file; a direct OpenAI credential is now working (`provider: openai`, `model: gpt-5.6-luna`, `credentialSource: openai-key`). Unclear whether direct access is the permanent choice or a workaround. Don't fix the Gateway path without settling that.
-- **"Window is not being updated with input values"** — reported earlier, resolution unknown. Retest.
-- **End-to-end validation** never confirmed: inputs, goal calculations, persistence, import, import inspection, assistant, production behavior.
+- **Input bug fixed (Dec 2, 2026).** Decision Engine number fields wrote 0 back the moment a field was cleared, so typing a new amount produced values like "02500000". Fields now keep the typed text separately and only save complete numbers. Verified in a browser: typing, decimals, live result updates, and persistence after reload.
+- **Validation status (Dec 2, 2026):** lint, all 11 test suites, type check, and production build pass; Decision Engine inputs, recalculation, and local persistence verified in a browser; production deploy matched repo HEAD (`83c06ec`) before this change. Not yet exercised by hand: a real Quicken file import, Export/restore backup, and an unlocked Guide conversation.
 
 ---
 

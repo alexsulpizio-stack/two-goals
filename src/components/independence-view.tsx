@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,6 @@ import type { ClaimAge, MarketCase, RetirementEngineInputs, RetirementStrategy }
 const retirementAges = [55, 56, 57, 58, 59, 60];
 const claimAges: ClaimAge[] = [62, 67, 70];
 
-function numeric(raw: string) {
-  const value = Number(raw.replace(/[$,%]/g, ""));
-  return Number.isFinite(value) ? value : 0;
-}
 function percent(value: number) {
   return `${Math.round(value * 1000) / 10}%`;
 }
@@ -490,21 +486,77 @@ function SelectField({ id, label, value, options, onChange, dark = false }: { id
   );
 }
 
+/**
+ * Parses a typed number. Returns null for blank or partial input (such as "", "-" or "1e")
+ * so the saved value is not overwritten while the user is still typing.
+ */
+function parseDraft(raw: string): number | null {
+  const cleaned = raw.replace(/[$,%]/g, "").trim();
+  if (cleaned === "") return null;
+  const value = Number(cleaned);
+  return Number.isFinite(value) ? value : null;
+}
+
+function draftText(value: number | null) {
+  return value !== null && Number.isFinite(value) ? String(value) : "";
+}
+
+/**
+ * Keeps the text the user is typing separate from the saved number. Without this, clearing a
+ * field instantly wrote 0 back into it, so typing a new amount produced "02500000".
+ * Blank input is never saved; leaving a blank field restores the saved value (or keeps it
+ * blank when blank is allowed). Outside changes (an import or a restored backup) still update
+ * the field.
+ */
+function useNumberDraft(value: number | null, onCommit: (value: number | null) => void, allowBlank: boolean) {
+  const [draft, setDraft] = useState(() => draftText(value));
+  const [synced, setSynced] = useState(value);
+
+  if (!Object.is(value, synced)) {
+    setSynced(value);
+    if (!Object.is(parseDraft(draft), value)) setDraft(draftText(value));
+  }
+
+  function change(raw: string) {
+    setDraft(raw);
+    const parsed = parseDraft(raw);
+    if (parsed === null) {
+      if (allowBlank && raw.trim() === "" && value !== null) {
+        setSynced(null);
+        onCommit(null);
+      }
+      return;
+    }
+    if (!Object.is(parsed, value)) {
+      setSynced(parsed);
+      onCommit(parsed);
+    }
+  }
+
+  function blur() {
+    if (parseDraft(draft) === null) setDraft(draftText(value));
+  }
+
+  return { draft, change, blur };
+}
+
 function NumberField({ id, label, hint, value, onChange, suffix, min, max, step = 1 }: { id: string; label: string; hint?: string; value: number; onChange: (value: number) => void; suffix?: string; min?: number; max?: number; step?: number }) {
+  const field = useNumberDraft(Number.isFinite(value) ? value : null, (next) => { if (next !== null) onChange(next); }, false);
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <div className="relative"><Input id={id} type="number" inputMode="decimal" value={Number.isFinite(value) ? value : ""} min={min} max={max} step={step} onChange={(event) => onChange(numeric(event.target.value))} className={suffix ? "pr-9" : ""} /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">{suffix ?? ""}</span></div>
+      <div className="relative"><Input id={id} type="number" inputMode="decimal" value={field.draft} min={min} max={max} step={step} onChange={(event) => field.change(event.target.value)} onBlur={field.blur} className={suffix ? "pr-9" : ""} /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">{suffix ?? ""}</span></div>
       {hint ? <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }
 
 function NullableYearField({ id, label, hint, value, onChange }: { id: string; label: string; hint: string; value: number | null; onChange: (value: number | null) => void }) {
+  const field = useNumberDraft(value, onChange, true);
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type="number" inputMode="numeric" step={1} value={value ?? ""} placeholder="Unset" onChange={(event) => onChange(event.target.value.trim() === "" ? null : numeric(event.target.value))} />
+      <Input id={id} type="number" inputMode="numeric" step={1} value={field.draft} placeholder="Unset" onChange={(event) => field.change(event.target.value)} onBlur={field.blur} />
       <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
     </div>
   );
