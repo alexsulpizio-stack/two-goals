@@ -45,6 +45,18 @@ The app is mid-overhaul, not in maintenance. Al dislikes the existing flow — i
 
 ---
 
+## Calculation review (Dec 20, 2026)
+
+Fixed: bridge and contract pay rise with inflation from the as-of year; Social Security rises at the selected scenario's inflation; annual saving earns returns before retirement (conservative case uses its own return); the mortgage payoff year counts as a full payment year.
+
+Open, waiting on Al's answers:
+- **Darlene's wages never end** and are not inflated. Needs an end age/year and whether they rise with inflation.
+- **Possible medical double count.** Normalized spending says it includes current medical spending, and healthcare phases are added on top. Needs confirmation of what the spending figure includes.
+- **Child support inflates** with living costs. Confirm whether it is a fixed dollar amount.
+- **Stress child support replaces the regular amount** in the Extended child support test and Combined D. Confirm whether "extra" means in addition to.
+
+Known simplifications, not scheduled: Social Security is untaxed; returns are credited for the full year before withdrawals.
+
 ## Workflow
 
 Auto-merge and auto-deploy are both enabled for this project by preference. Ship validated work rather than pausing for approval at each step — this does not extend to destructive operations or unrelated changes.

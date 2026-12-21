@@ -212,20 +212,36 @@ function marketReturn(input: RetirementEngineInputs, scenario: ScenarioCase, yea
   return asRate(finite(returns[yearIndex] ?? scenario.returnPct, scenario.returnPct));
 }
 
-function coreAssetsAtRetirement(input: RetirementEngineInputs, retirementAge: number) {
+/**
+ * Pre-retirement return. The conservative case grows at its own lower rate. Base and the
+ * sequence/stress cases grow at the base rate: their stress is the return sequence that starts
+ * in the retirement year, not a lower accumulation path.
+ */
+function accumulationReturnPct(input: RetirementEngineInputs, scenario: ScenarioCase, marketCase: MarketCase) {
+  return !scenario.sequence && marketCase === "conservative" ? finite(input.conservativeReturnPct) : finite(input.baseReturnPct);
+}
+
+/**
+ * Current assets compound to the retirement year, and each year's saving is added at year end
+ * and earns returns in the following years (future value of an annuity).
+ */
+export function coreAssetsAtRetirement(input: RetirementEngineInputs, retirementAge: number, returnPct = input.baseReturnPct) {
   const retirementYear = input.alexBirthYear + retirementAge;
   const years = Math.max(0, retirementYear - input.asOfYear);
-  return nonNegative(input.coreAssets) * Math.pow(1 + asRate(input.baseReturnPct), years) + nonNegative(input.annualSaving) * years;
+  const rate = asRate(returnPct);
+  const savingGrowth = Math.abs(rate) < 1e-12 ? years : (Math.pow(1 + rate, years) - 1) / rate;
+  return nonNegative(input.coreAssets) * Math.pow(1 + rate, years) + nonNegative(input.annualSaving) * savingGrowth;
 }
 
 function selectedBenefit(benefits: Record<ClaimAge, number>, claimAge: ClaimAge) {
   return nonNegative(benefits[claimAge]);
 }
 
-function socialSecurityAnnual(input: RetirementEngineInputs, person: "alex" | "darlene", claimAge: ClaimAge, age: number, year: number) {
+/** Benefits are entered in as-of-year dollars and rise with the scenario's inflation, like COLA. */
+function socialSecurityAnnual(input: RetirementEngineInputs, person: "alex" | "darlene", claimAge: ClaimAge, age: number, year: number, inflationPct: number) {
   if (![62, 67, 70].includes(claimAge) || age < claimAge) return 0;
   const monthly = selectedBenefit(person === "alex" ? input.alexSocialSecurity : input.darleneSocialSecurity, claimAge);
-  return monthly * 12 * Math.pow(1 + asRate(input.baseInflationPct), Math.max(0, year - input.asOfYear));
+  return monthly * 12 * Math.pow(1 + asRate(inflationPct), Math.max(0, year - input.asOfYear));
 }
 
 function healthcareAnnual(input: RetirementEngineInputs, strategy: RetirementStrategy, alexAge: number, year: number, inflationPct: number, multiplier: number) {
@@ -240,10 +256,15 @@ function healthcareAnnual(input: RetirementEngineInputs, strategy: RetirementStr
   return baseCost * Math.pow(1 + asRate(inflationPct), year - input.healthcareCostBaseYear) * (bridgeActive ? 1 : Math.max(0, multiplier));
 }
 
-function earnedIncomeAnnual(input: RetirementEngineInputs, strategy: RetirementStrategy, alexAge: number, inflationPct: number, yearIndex: number, year: number) {
+/**
+ * Bridge pay and contract income are entered in as-of-year dollars and rise with the scenario's
+ * inflation from the as-of year, the same price basis as Social Security, so their value is not
+ * frozen in the years between the as-of year and retirement.
+ */
+function earnedIncomeAnnual(input: RetirementEngineInputs, strategy: RetirementStrategy, alexAge: number, inflationPct: number, year: number) {
   const mathStrategy = strategyMath(strategy);
   const darleneIncome = nonNegative(input.darleneNetWages);
-  const inflationFactor = Math.pow(1 + asRate(inflationPct), yearIndex);
+  const inflationFactor = Math.pow(1 + asRate(inflationPct), Math.max(0, year - input.asOfYear));
   const bridgeIncome = mathStrategy === "bridge" && alexAge >= input.bridgeStartingAge && alexAge <= input.bridgeEndingAge
     ? bridgeNetWages(input) * inflationFactor
     : 0;
@@ -288,7 +309,7 @@ function runScenario(
   const strategy = strategyMath(displayStrategy);
   const activeCase = scenarioCase(input, strategy, marketCase, overrides);
   const retirementYear = input.alexBirthYear + retirementAge;
-  const startingAssets = coreAssetsAtRetirement(input, retirementAge);
+  const startingAssets = coreAssetsAtRetirement(input, retirementAge, accumulationReturnPct(input, activeCase, marketCase));
   const maximumAge = Math.min(100, Math.max(retirementAge, Math.round(finite(input.maximumPlanningAge, 100))));
   const targetAge = finite(input.targetPlanningAge, 90);
   const adjustedNonMortgageSpending = Math.max(0, nonNegative(input.normalizedSpending) - nonNegative(input.annualMortgagePayment)) * (1 - Math.min(100, Math.max(0, finite(input.permanentSpendingAdjustmentPct))) / 100);
@@ -309,11 +330,12 @@ function runScenario(
     const oneTimeExpense = overrides.oneTimeExpense ?? (strategy === "stress" && age === retirementAge ? input.oneTimeUnexpectedExpense : 0);
     const workCosts = strategy === "bridge" && age >= input.bridgeStartingAge && age <= input.bridgeEndingAge ? nonNegative(input.bridgeCommutingCosts) : 0;
     const livingExpenses = adjustedNonMortgageSpending * inflationFactor + childSupport * inflationFactor + workCosts + (age === retirementAge ? nonNegative(oneTimeExpense) : 0);
-    const mortgage = year < Math.round(nonNegative(input.mortgagePayoffYear)) ? nonNegative(input.annualMortgagePayment) : 0;
+    // The payoff year is the last year with payments and is counted as a full year (conservative).
+    const mortgage = year <= Math.round(nonNegative(input.mortgagePayoffYear)) ? nonNegative(input.annualMortgagePayment) : 0;
     const healthcare = healthcareAnnual(input, strategy, age, year, activeCase.inflationPct, activeCase.healthcareMultiplier);
-    const alexSocialSecurity = socialSecurityAnnual(input, "alex", input.alexClaimAge, age, year);
-    const darleneSocialSecurity = socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year);
-    const earnedIncome = earnedIncomeAnnual(input, strategy, age, activeCase.inflationPct, yearIndex, year);
+    const alexSocialSecurity = socialSecurityAnnual(input, "alex", input.alexClaimAge, age, year, activeCase.inflationPct);
+    const darleneSocialSecurity = socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year, activeCase.inflationPct);
+    const earnedIncome = earnedIncomeAnnual(input, strategy, age, activeCase.inflationPct, year);
     const coreOpening = core;
     const coreReturn = coreOpening * returnRate;
     const preWithdrawalCore = coreOpening + coreReturn;

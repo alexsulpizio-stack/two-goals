@@ -265,8 +265,8 @@ export function IndependenceView() {
           </CardHeader>
           <CardContent className="grid gap-5 pt-5 sm:grid-cols-2 lg:grid-cols-3">
             <NumberField id="engine-core-assets" label="Current core investment assets" hint="Retirement, taxable, HSA, and other assets counted in the core model." value={input.coreAssets} onChange={(value) => updateInput({ coreAssets: value })} />
-            <NumberField id="engine-annual-saving" label="Annual retirement and HSA saving" hint="Saving expected before the selected retirement year." value={input.annualSaving} onChange={(value) => updateInput({ annualSaving: value })} />
-            <NumberField id="engine-contract-income" label="Annual after-tax contract income" hint="Used only when Contract work is selected; default is zero." value={input.contractIncomeAfterTax} onChange={(value) => updateInput({ contractIncomeAfterTax: value })} />
+            <NumberField id="engine-annual-saving" label="Annual retirement and HSA saving" hint="Saving expected each year before the selected retirement year. Each year's saving earns returns until retirement (base return; conservative return in the conservative case)." value={input.annualSaving} onChange={(value) => updateInput({ annualSaving: value })} />
+            <NumberField id="engine-contract-income" label="Annual after-tax contract income" hint="In as-of-year dollars; rises with inflation from the as-of year. Used only when Contract work is selected; default is zero." value={input.contractIncomeAfterTax} onChange={(value) => updateInput({ contractIncomeAfterTax: value })} />
             <NumberField id="engine-project-income" label="Annual net project income" hint="Optional, fixed nominal income in every strategy. Default is zero; no speculative business income is assumed." value={input.projectIncomeAfterTax} onChange={(value) => updateInput({ projectIncomeAfterTax: value })} />
             <NullableYearField id="engine-project-income-end-year" label="Project income end calendar year" hint="Inclusive. Blank means the full modeled horizon, not just the main planning age. Surplus income is not reinvested." value={input.projectIncomeEndYear} onChange={(value) => updateInput({ projectIncomeEndYear: value })} />
             <NumberField id="engine-darlene-net-wages" label="Darlene net wages available" hint="Set to zero when the core case should not depend on spouse wages." value={input.darleneNetWages} onChange={(value) => updateInput({ darleneNetWages: value })} />
@@ -296,7 +296,7 @@ export function IndependenceView() {
             <NumberField id="engine-living-base-year" label="Living-cost price base year" hint="Non-mortgage living costs inflate from this explicit price year, including years before retirement." value={input.livingCostBaseYear} onChange={(value) => updateInput({ livingCostBaseYear: value })} />
             <NumberField id="engine-spending-adjustment" label="Permanent spending adjustment" suffix="%" hint="A reduction from current non-mortgage spending." value={input.permanentSpendingAdjustmentPct} onChange={(value) => updateInput({ permanentSpendingAdjustmentPct: value })} min={0} max={100} step={0.1} />
             <NumberField id="engine-mortgage" label="Annual mortgage payment" value={input.annualMortgagePayment} onChange={(value) => updateInput({ annualMortgagePayment: value })} />
-            <NumberField id="engine-mortgage-payoff" label="Mortgage payoff year" value={input.mortgagePayoffYear} onChange={(value) => updateInput({ mortgagePayoffYear: value })} />
+            <NumberField id="engine-mortgage-payoff" label="Mortgage payoff year" hint="Last calendar year with payments; counted as a full year of payments." value={input.mortgagePayoffYear} onChange={(value) => updateInput({ mortgagePayoffYear: value })} />
             <NumberField id="engine-child-support" label="Additional annual child support" value={input.additionalChildSupport} onChange={(value) => updateInput({ additionalChildSupport: value })} />
             <NullableYearField id="engine-child-support-end-year" label="Child support end calendar year" hint={`Inclusive. Blank is unknown, not an assumed end date. Legacy Alex-age value ${input.childSupportThroughAge} is preserved in saved data but is not used to invent an end year.`} value={input.childSupportEndYear} onChange={(value) => updateInput({ childSupportEndYear: value })} />
           </CardContent>
@@ -341,7 +341,7 @@ export function IndependenceView() {
           </CardHeader>
           <CardContent className="grid gap-5 pt-5 sm:grid-cols-2 lg:grid-cols-3">
             <NumberField id="engine-bridge-hours" label="Hours per week" value={input.bridgeHoursPerWeek} onChange={(value) => updateInput({ bridgeHoursPerWeek: value })} min={0} step={0.5} />
-            <NumberField id="engine-bridge-pay" label="Hourly pay" value={input.bridgeHourlyPay} onChange={(value) => updateInput({ bridgeHourlyPay: value })} min={0} step={0.5} />
+            <NumberField id="engine-bridge-pay" label="Hourly pay" hint="In as-of-year dollars; rises with inflation from the as-of year." value={input.bridgeHourlyPay} onChange={(value) => updateInput({ bridgeHourlyPay: value })} min={0} step={0.5} />
             <NumberField id="engine-bridge-weeks" label="Weeks per year" value={input.bridgeWeeksPerYear} onChange={(value) => updateInput({ bridgeWeeksPerYear: value })} min={0} step={1} />
             <NumberField id="engine-bridge-tax" label="Estimated wage tax" suffix="%" value={input.bridgeTaxPct} onChange={(value) => updateInput({ bridgeTaxPct: value })} min={0} max={95} step={0.1} />
             <NumberField id="engine-bridge-premium" label="Employee plus spouse premium" value={input.bridgeEmployeePlusSpousePremium} onChange={(value) => updateInput({ bridgeEmployeePlusSpousePremium: value })} />
@@ -573,7 +573,7 @@ function SocialSecurityCard({ person, selectedAge, benefits, onAgeChange, onBene
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         {claimAges.map((age) => <NumberField key={age} id={`engine-${person.toLowerCase()}-ss-${age}`} label={`Age ${age}`} value={benefits[age]} onChange={(value) => onBenefitChange(age, value)} />)}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Monthly benefit entered in current dollars; the model inflates it from the as-of year.</p>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Monthly benefit entered in as-of-year dollars; the model raises it each year at the selected scenario&apos;s inflation rate, like a cost-of-living adjustment.</p>
     </div>
   );
 }
