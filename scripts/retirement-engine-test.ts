@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { bridgeEffectiveAnnualValue, runRetirementEngine } from "../src/lib/retirement-engine";
+import { bridgeEffectiveAnnualValue, coreAssetsAtRetirement, runRetirementEngine } from "../src/lib/retirement-engine";
 import { asRetirementEngine } from "../src/lib/retirement-inputs";
 import { defaultRetirementEngine, type RetirementEngineInputs } from "../src/lib/types";
 
@@ -54,10 +54,26 @@ assert.equal(result.selected.projection.length, 42);
 near(row.livingExpenses, 30_000 * 1.02 ** 9);
 near(row.healthcare, 6_000 * 1.02 ** 9);
 assert.equal(row.mortgage, 10_000); // Nominal fixed payment, not inflated.
-assert.equal(result.selected.projection.find((r) => r.year === 2035)!.mortgage, 0);
-near(result.selected.startingAssets, 1_000_000 * 1.04 ** 9 + 10_000 * 9);
-near(run({ selectedMarketCase: "conservative" }).selected.startingAssets, result.selected.startingAssets);
+// The payoff year is the last year with payments, counted as a full year.
+assert.equal(result.selected.projection.find((r) => r.year === 2035)!.mortgage, 10_000);
+assert.equal(result.selected.projection.find((r) => r.year === 2036)!.mortgage, 0);
+// Year-end savings earn returns until retirement (future value of an annuity).
+near(result.selected.startingAssets, 1_000_000 * 1.04 ** 9 + 10_000 * ((1.04 ** 9 - 1) / 0.04));
+// Hand check, compounded one year at a time.
+{ let balance = 1_000_000; for (let i = 0; i < 9; i += 1) balance = balance * 1.04 + 10_000; near(result.selected.startingAssets, balance); }
+near(coreAssetsAtRetirement({ ...fixture, baseReturnPct: 0 }, 59), 1_000_000 + 10_000 * 9);
+// The conservative case accumulates at its own return; sequence stress starts from the base path.
+near(run({ selectedMarketCase: "conservative" }).selected.startingAssets, 1_000_000 * 1.02 ** 9 + 10_000 * ((1.02 ** 9 - 1) / 0.02));
 near(run({ selectedStrategy: "stress" }).selected.startingAssets, result.selected.startingAssets);
+near(run({ selectedMarketCase: "sequence" }).selected.startingAssets, result.selected.startingAssets);
+// Social Security rises with the scenario's inflation from the as-of year.
+{
+  const at67 = (r: ReturnType<typeof run>) => r.selected.projection.find((y) => y.alexAge === 67)!;
+  near(at67(result).alexSocialSecurity, 1_000 * 12 * 1.02 ** 17);
+  near(at67(run({ selectedMarketCase: "conservative" })).alexSocialSecurity, 1_000 * 12 * 1.03 ** 17);
+  const highInflation = result.stressTests.find((t) => t.name === "High inflation")!.summary.projection.find((y) => y.alexAge === 67)!;
+  near(highInflation.alexSocialSecurity, 1_000 * 12 * 1.04 ** 17);
+}
 for (const age of [55, 56, 57, 58, 59, 60]) {
   const r = run({ retirementAge: age });
   for (const scenario of [r.selected, ...r.ageComparison, ...r.strategyComparison, ...r.stressTests.map((t) => t.summary)]) {
@@ -96,7 +112,9 @@ assert.deepEqual(run({ projectIncomeAfterTax: 5_000, targetPlanningAge: 95 }).se
 const ended = run({ projectIncomeAfterTax: 5_000, projectIncomeEndYear: 2030 }).selected.projection;
 assert.equal(ended[1].earnedIncome, 5_000); assert.equal(ended[2].earnedIncome, 0);
 const contract = run({ selectedStrategy: "contract", contractIncomeAfterTax: 9_000 }).selected.projection;
-near(contract[0].earnedIncome, 9_000); near(contract[1].earnedIncome, 9_000 * 1.02);
+// Contract and bridge pay are in as-of-year dollars and rise from the as-of year (2020), not from retirement.
+near(contract[0].earnedIncome, 9_000 * 1.02 ** 9); near(contract[1].earnedIncome, 9_000 * 1.02 ** 10);
+near(bridge.projection[0].earnedIncome, 6_400 * 1.02 ** 9); near(bridge.projection[1].earnedIncome, 6_400 * 1.02 ** 10);
 const surplus = run({ projectIncomeAfterTax: 1_000_000 }).selected.projection[0];
 assert.ok(surplus.surplusNotReinvested > 0); assert.equal(surplus.coreEnding, surplus.preWithdrawalCore);
 
