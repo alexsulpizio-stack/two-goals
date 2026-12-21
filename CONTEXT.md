@@ -50,10 +50,12 @@ The app is mid-overhaul, not in maintenance. Al dislikes the existing flow — i
 Fixed: bridge and contract pay rise with inflation from the as-of year; Social Security rises at the selected scenario's inflation; annual saving earns returns before retirement (conservative case uses its own return); the mortgage payoff year counts as a full payment year.
 
 Open, waiting on Al's answers:
-- **Darlene's wages never end** and are not inflated. Needs an end age/year and whether they rise with inflation.
-- **Possible medical double count.** Normalized spending says it includes current medical spending, and healthcare phases are added on top. Needs confirmation of what the spending figure includes.
 - **Child support inflates** with living costs. Confirm whether it is a fixed dollar amount.
 - **Stress child support replaces the regular amount** in the Extended child support test and Combined D. Confirm whether "extra" means in addition to.
+
+Resolved Dec 20, 2026: added "Current medical costs included in spending," which removes current out-of-pocket medical costs from retirement spending so healthcare phases are not double counted. Al is not sure whether the run rate includes medical costs; the likely overlap is out-of-pocket costs paid from bank or card, not paycheck-deducted premiums. Field defaults to 0 until he fills it in.
+
+Set aside by Al: Darlene's wages have no end date and are not inflated. This only matters when "Darlene net wages" is above 0.
 
 Known simplifications, not scheduled: Social Security is untaxed; returns are credited for the full year before withdrawals.
 

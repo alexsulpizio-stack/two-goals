@@ -19,7 +19,7 @@ const fixture: RetirementEngineInputs = {
   stressYear0ReturnPct: -15, stressYear1ReturnPct: -5, stressYear2ReturnPct: 1, stressYear3ReturnPct: 2,
   baseInflationPct: 2, conservativeInflationPct: 3, stressInflationPct: 4,
   baseTaxPct: 20, conservativeTaxPct: 25, stressTaxPct: 30,
-  normalizedSpending: 40_000, permanentSpendingAdjustmentPct: 0,
+  normalizedSpending: 40_000, currentMedicalInSpending: 0, permanentSpendingAdjustmentPct: 0,
   additionalChildSupport: 0, childSupportThroughAge: 27, childSupportEndYear: null,
   annualMortgagePayment: 10_000, mortgagePayoffYear: 2035,
   stressExtraChildSupport: 8_000, stressChildSupportThroughAge: 30, stressChildSupportEndYear: null,
@@ -53,6 +53,18 @@ assert.equal(defaultRetirementEngine.maximumPlanningAge, 100);
 assert.equal(result.selected.projection.length, 42);
 near(row.livingExpenses, 30_000 * 1.02 ** 9);
 near(row.healthcare, 6_000 * 1.02 ** 9);
+// Current medical costs inside spending are removed once; healthcare phases are unchanged.
+{
+  const medical = run({ currentMedicalInSpending: 3_000 }).selected.projection[0];
+  near(medical.livingExpenses, (40_000 - 10_000 - 3_000) * 1.02 ** 9);
+  near(medical.healthcare, row.healthcare);
+  near(run({ currentMedicalInSpending: 3_000, permanentSpendingAdjustmentPct: 10 }).selected.projection[0].livingExpenses, 27_000 * 0.9 * 1.02 ** 9);
+  near(run({ currentMedicalInSpending: 99_000 }).selected.projection[0].livingExpenses, 0);
+  // Older saved plans without the field keep their figures and are not flagged as example data.
+  const saved = { ...fixture } as Partial<RetirementEngineInputs>; delete saved.currentMedicalInSpending;
+  const migratedSaved = asRetirementEngine(saved);
+  assert.equal(migratedSaved.currentMedicalInSpending, 0); assert.equal(migratedSaved.isExample, false);
+}
 assert.equal(row.mortgage, 10_000); // Nominal fixed payment, not inflated.
 // The payoff year is the last year with payments, counted as a full year.
 assert.equal(result.selected.projection.find((r) => r.year === 2035)!.mortgage, 10_000);

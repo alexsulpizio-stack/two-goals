@@ -113,7 +113,7 @@ Older saved plans that lack price-base controls initially use their saved as-of 
 
 The historical/provisional assumptions are not a current readiness assessment. The 25% margin is a retained heuristic on aggregate assets, not a validated or segregated liquid reserve. Taxes and access remain a pooled simplification; the partial income diagnostic is not ACA MAGI, subsidies are fixed placeholders, and positive income surplus is not reinvested.
 
-Each scenario models spending inflation, the mortgage payoff, healthcare phases before and after Medicare, independently selected Social Security claim ages, after-tax earned income, pretax withdrawals, taxes, optional life-insurance contingency, and unfunded gaps.
+Current medical costs already inside the spending run rate can be entered separately; they are removed from retirement spending so the healthcare phases do not count medical costs twice. Each scenario models spending inflation, the mortgage payoff, healthcare phases before and after Medicare, independently selected Social Security claim ages, after-tax earned income, pretax withdrawals, taxes, optional life-insurance contingency, and unfunded gaps.
 
 The core case does not require speculative project income or a bridge job that has not been secured. The bridge-job comparison measures after-tax wages plus family healthcare cost avoided, less employee coverage, expected out-of-pocket costs, and work costs.
 
