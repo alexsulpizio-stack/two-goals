@@ -128,7 +128,30 @@ const contract = run({ selectedStrategy: "contract", contractIncomeAfterTax: 9_0
 near(contract[0].earnedIncome, 9_000 * 1.02 ** 9); near(contract[1].earnedIncome, 9_000 * 1.02 ** 10);
 near(bridge.projection[0].earnedIncome, 6_400 * 1.02 ** 9); near(bridge.projection[1].earnedIncome, 6_400 * 1.02 ** 10);
 const surplus = run({ projectIncomeAfterTax: 1_000_000 }).selected.projection[0];
-assert.ok(surplus.surplusNotReinvested > 0); assert.equal(surplus.coreEnding, surplus.preWithdrawalCore);
+assert.ok(surplus.surplusNotReinvested > 0); assert.equal(surplus.grossWithdrawal, 0);
+near(surplus.coreEnding, surplus.preWithdrawalCore * 1.04); // No withdrawal: the whole balance earns the year's return.
+
+// Conservative timing: the withdrawal leaves at the start of the year and earns no return.
+{
+  const y = result.selected.projection[0];
+  near(y.preWithdrawalCore, y.coreOpening);
+  near(y.coreReturn, (y.coreOpening - y.grossWithdrawal) * 0.04);
+  near(y.coreEnding, (y.coreOpening - y.grossWithdrawal) * 1.04);
+  // Sequence losses also apply only to what remains after the withdrawal.
+  const seq = run({ selectedMarketCase: "sequence" }).selected.projection[0];
+  near(seq.coreEnding, (seq.coreOpening - seq.grossWithdrawal) * 0.85);
+}
+// Conservative Social Security tax: 85% of benefits taxed at the scenario rate, paid from the cash need.
+{
+  const at67 = result.selected.projection.find((y) => y.alexAge === 67)!;
+  const benefits = at67.alexSocialSecurity + at67.darleneSocialSecurity;
+  near(at67.socialSecurityTax, benefits * 0.85 * 0.2);
+  near(at67.netCashNeed, Math.max(0, at67.livingExpenses + at67.mortgage + at67.healthcare + at67.socialSecurityTax - benefits - at67.earnedIncome));
+  near(at67.taxes, at67.grossWithdrawal * 0.2 + at67.socialSecurityTax);
+  assert.equal(result.selected.projection[0].socialSecurityTax, 0); // No benefits before the claim age.
+  near(run({ selectedMarketCase: "conservative" }).selected.projection.find((y) => y.alexAge === 67)!.socialSecurityTax,
+    (1_000 + 900) * 12 * 1.03 ** 17 * 0.85 * 0.25);
+}
 
 assert.equal(run({ additionalChildSupport: 100 }).selected.status, "NOT TESTED");
 assert.equal(run({ selectedStrategy: "stress" }).selected.status, "NOT TESTED");
