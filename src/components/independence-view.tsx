@@ -331,6 +331,7 @@ export function IndependenceView() {
           <CardContent className="grid gap-6 pt-5 lg:grid-cols-2">
             <SocialSecurityCard person="Alex" selectedAge={input.alexClaimAge} benefits={input.alexSocialSecurity} onAgeChange={(age) => updateInput({ alexClaimAge: age })} onBenefitChange={(age, value) => updateSocialSecurity("alex", age, value)} />
             <SocialSecurityCard person="Darlene" selectedAge={input.darleneClaimAge} benefits={input.darleneSocialSecurity} onAgeChange={(age) => updateInput({ darleneClaimAge: age })} onBenefitChange={(age, value) => updateSocialSecurity("darlene", age, value)} />
+            <p className="text-sm leading-relaxed text-muted-foreground lg:col-span-2">Darlene&apos;s spouse&apos;s benefit is added automatically. Once Alex has claimed and Darlene has reached her claim age, her own benefit is topped up toward half of Alex&apos;s age-67 amount, with a reduction if it starts before she is 67. Leave her own amounts at $0 until her statement is available.</p>
           </CardContent>
         </Card>
 

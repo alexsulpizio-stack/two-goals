@@ -57,6 +57,8 @@ Set aside by Al: Darlene's wages have no end date and are not inflated. This onl
 
 Al wants results conservative (Dec 20, 2026). Done: 85% of Social Security is taxed at the scenario flat rate, and withdrawals come out at the start of each year before returns. Lean conservative on any future modeling choice.
 
+Done Dec 21, 2026: Darlene's spouse's benefit is included at Al's request. Her own benefit stays $0 until her statement is available; the top-up toward half of Alex's age-67 amount starts when both have claimed. Survivor benefits are not modeled.
+
 ## Workflow
 
 Auto-merge and auto-deploy are both enabled for this project by preference. Ship validated work rather than pausing for approval at each step — this does not extend to destructive operations or unrelated changes.

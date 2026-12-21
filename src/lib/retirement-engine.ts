@@ -22,7 +22,10 @@ export type ProjectionYear = {
   mortgage: number;
   healthcare: number;
   alexSocialSecurity: number;
+  /** Darlene's own benefit plus any spouse's benefit. */
   darleneSocialSecurity: number;
+  /** The part of Darlene's benefit paid on Alex's record. */
+  darleneSpouseBenefit: number;
   earnedIncome: number;
   netCashNeed: number;
   grossWithdrawal: number;
@@ -111,6 +114,8 @@ type ScenarioCase = {
 const RETIREMENT_AGES = [55, 56, 57, 58, 59, 60];
 /** Maximum share of Social Security benefits subject to federal income tax. */
 const SOCIAL_SECURITY_TAXABLE_SHARE = 0.85;
+/** Full retirement age for anyone born in 1960 or later. */
+const FULL_RETIREMENT_AGE = 67;
 
 function finite(value: number, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
@@ -251,6 +256,25 @@ function socialSecurityAnnual(input: RetirementEngineInputs, person: "alex" | "d
   return monthly * 12 * Math.pow(1 + asRate(inflationPct), Math.max(0, year - input.asOfYear));
 }
 
+/** Share of the spouse's benefit left after claiming early: 25/36 of 1% per month for 36 months, then 5/12 of 1%. */
+function spouseBenefitShare(startAge: number) {
+  const monthsEarly = Math.max(0, FULL_RETIREMENT_AGE - startAge) * 12;
+  return 1 - (Math.min(36, monthsEarly) * (25 / 36) + Math.max(0, monthsEarly - 36) * (5 / 12)) / 100;
+}
+
+/**
+ * Spouse's benefit on Alex's record. It tops Darlene's own benefit up toward half of Alex's age-67
+ * amount (never his delayed-credit amount). It starts only once Alex has claimed and Darlene has
+ * reached her claim age, and is reduced if it starts before her full retirement age.
+ */
+export function spouseBenefitAnnual(input: RetirementEngineInputs, year: number, inflationPct: number) {
+  if (![62, 67, 70].includes(input.alexClaimAge) || ![62, 67, 70].includes(input.darleneClaimAge)) return 0;
+  const startYear = Math.max(input.alexBirthYear + input.alexClaimAge, input.darleneBirthYear + input.darleneClaimAge);
+  if (year < startYear) return 0;
+  const topUp = Math.max(0, nonNegative(input.alexSocialSecurity[FULL_RETIREMENT_AGE]) / 2 - nonNegative(input.darleneSocialSecurity[FULL_RETIREMENT_AGE]));
+  return topUp * spouseBenefitShare(startYear - input.darleneBirthYear) * 12 * Math.pow(1 + asRate(inflationPct), Math.max(0, year - input.asOfYear));
+}
+
 function healthcareAnnual(input: RetirementEngineInputs, strategy: RetirementStrategy, alexAge: number, year: number, inflationPct: number, multiplier: number) {
   const bridgeActive = strategyMath(strategy) === "bridge" && alexAge >= input.bridgeStartingAge && alexAge <= input.bridgeEndingAge;
   const baseCost = bridgeActive
@@ -345,7 +369,8 @@ function runScenario(
     const mortgage = year <= Math.round(nonNegative(input.mortgagePayoffYear)) ? nonNegative(input.annualMortgagePayment) : 0;
     const healthcare = healthcareAnnual(input, strategy, age, year, activeCase.inflationPct, activeCase.healthcareMultiplier);
     const alexSocialSecurity = socialSecurityAnnual(input, "alex", input.alexClaimAge, age, year, activeCase.inflationPct);
-    const darleneSocialSecurity = socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year, activeCase.inflationPct);
+    const darleneSpouseBenefit = spouseBenefitAnnual(input, year, activeCase.inflationPct);
+    const darleneSocialSecurity = socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year, activeCase.inflationPct) + darleneSpouseBenefit;
     const earnedIncome = earnedIncomeAnnual(input, strategy, age, activeCase.inflationPct, year);
     const coreOpening = core;
     const taxRate = Math.min(99.9999, Math.max(0, activeCase.taxPct)) / 100;
@@ -381,6 +406,7 @@ function runScenario(
       healthcare,
       alexSocialSecurity,
       darleneSocialSecurity,
+      darleneSpouseBenefit,
       earnedIncome,
       netCashNeed,
       grossWithdrawal,

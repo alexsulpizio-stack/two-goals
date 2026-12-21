@@ -141,6 +141,27 @@ near(surplus.coreEnding, surplus.preWithdrawalCore * 1.04); // No withdrawal: th
   const seq = run({ selectedMarketCase: "sequence" }).selected.projection[0];
   near(seq.coreEnding, (seq.coreOpening - seq.grossWithdrawal) * 0.85);
 }
+// Spouse's benefit: tops Darlene up toward half of Alex's age-67 amount once both have claimed.
+{
+  const own = (a: number, b: number, c: number) => ({ 62: a, 67: b, 70: c });
+  const at = (patch: Partial<RetirementEngineInputs>, year: number) => run(patch).selected.projection.find((y) => y.year === year)!;
+  // Fixture: Alex (1970) claims in 2037, Darlene (1968) in 2035. Her own $900 exceeds half of his $1,000.
+  assert.equal(at({}, 2037).darleneSpouseBenefit, 0);
+  const none = { darleneSocialSecurity: own(0, 0, 0) };
+  assert.equal(at(none, 2036).darleneSocialSecurity, 0); // Alex has not claimed yet.
+  near(at(none, 2037).darleneSocialSecurity, 500 * 12 * 1.02 ** 17);
+  // A partial own benefit is topped up, not stacked.
+  const partial = { darleneSocialSecurity: own(140, 200, 248) };
+  near(at(partial, 2036).darleneSocialSecurity, 200 * 12 * 1.02 ** 16);
+  near(at(partial, 2037).darleneSocialSecurity, 500 * 12 * 1.02 ** 17);
+  // Claiming her own benefit early leaves the total below half.
+  near(at({ ...partial, darleneClaimAge: 62 }, 2037).darleneSocialSecurity, (140 + 300) * 12 * 1.02 ** 17);
+  // Alex's delayed credits never raise it.
+  near(at({ ...none, alexClaimAge: 70 }, 2040).darleneSpouseBenefit, 500 * 12 * 1.02 ** 20);
+  // Starting before full retirement age reduces it: 35% at 62, 25% at 64.
+  near(at({ ...none, alexClaimAge: 62, darleneClaimAge: 62, darleneBirthYear: 1970 }, 2032).darleneSpouseBenefit, 500 * 0.65 * 12 * 1.02 ** 12);
+  near(at({ ...none, alexClaimAge: 62, darleneClaimAge: 62 }, 2032).darleneSpouseBenefit, 500 * 0.75 * 12 * 1.02 ** 12);
+}
 // Conservative Social Security tax: 85% of benefits taxed at the scenario rate, paid from the cash need.
 {
   const at67 = result.selected.projection.find((y) => y.alexAge === 67)!;
