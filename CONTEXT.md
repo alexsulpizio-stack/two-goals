@@ -55,7 +55,7 @@ Resolved Dec 20, 2026: added "Current medical costs included in spending," which
 
 Set aside by Al: Darlene's wages have no end date and are not inflated. This only matters when "Darlene net wages" is above 0.
 
-Known simplifications, not scheduled: Social Security is untaxed; returns are credited for the full year before withdrawals.
+Al wants results conservative (Dec 20, 2026). Done: 85% of Social Security is taxed at the scenario flat rate, and withdrawals come out at the start of each year before returns. Lean conservative on any future modeling choice.
 
 ## Workflow
 

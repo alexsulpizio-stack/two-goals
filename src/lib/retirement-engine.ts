@@ -14,7 +14,9 @@ export type ProjectionYear = {
   marketReturn: number;
   inflation: number;
   coreOpening: number;
+  /** Return earned on the balance left after the start-of-year withdrawal. */
   coreReturn: number;
+  /** Balance available for the year's withdrawal (the opening balance; withdrawals come out first). */
   preWithdrawalCore: number;
   livingExpenses: number;
   mortgage: number;
@@ -24,7 +26,10 @@ export type ProjectionYear = {
   earnedIncome: number;
   netCashNeed: number;
   grossWithdrawal: number;
+  /** Withdrawal taxes plus Social Security taxes. */
   taxes: number;
+  /** Tax on 85% of Social Security at the scenario tax rate (the maximum taxable share). */
+  socialSecurityTax: number;
   contingencyOpening: number;
   contingencyUsed: number;
   coreEnding: number;
@@ -104,6 +109,8 @@ type ScenarioCase = {
 };
 
 const RETIREMENT_AGES = [55, 56, 57, 58, 59, 60];
+/** Maximum share of Social Security benefits subject to federal income tax. */
+const SOCIAL_SECURITY_TAXABLE_SHARE = 0.85;
 
 function finite(value: number, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
@@ -341,16 +348,21 @@ function runScenario(
     const darleneSocialSecurity = socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year, activeCase.inflationPct);
     const earnedIncome = earnedIncomeAnnual(input, strategy, age, activeCase.inflationPct, year);
     const coreOpening = core;
-    const coreReturn = coreOpening * returnRate;
-    const preWithdrawalCore = coreOpening + coreReturn;
-    const netCashNeed = Math.max(0, livingExpenses + mortgage + healthcare - alexSocialSecurity - darleneSocialSecurity - earnedIncome);
     const taxRate = Math.min(99.9999, Math.max(0, activeCase.taxPct)) / 100;
+    // Conservative: up to 85% of Social Security can be federally taxable; tax that full share at the scenario rate.
+    const socialSecurityTax = (alexSocialSecurity + darleneSocialSecurity) * SOCIAL_SECURITY_TAXABLE_SHARE * taxRate;
+    const netCashNeed = Math.max(0, livingExpenses + mortgage + healthcare + socialSecurityTax - alexSocialSecurity - darleneSocialSecurity - earnedIncome);
     const grossWithdrawal = netCashNeed > 0 ? netCashNeed / (1 - taxRate) : 0;
-    const taxes = grossWithdrawal * taxRate;
-    const netFundedByCore = Math.min(preWithdrawalCore, grossWithdrawal) * (1 - taxRate);
+    // Conservative timing: the year's withdrawal comes out at the start of the year, so it earns no return.
+    const preWithdrawalCore = coreOpening;
+    const withdrawnFromCore = Math.min(preWithdrawalCore, grossWithdrawal);
+    const coreAfterWithdrawal = preWithdrawalCore - withdrawnFromCore;
+    const coreReturn = coreAfterWithdrawal * returnRate;
+    const taxes = grossWithdrawal * taxRate + socialSecurityTax;
+    const netFundedByCore = withdrawnFromCore * (1 - taxRate);
     const contingencyOpening = contingency;
     const contingencyUsed = Math.min(contingencyOpening, Math.max(0, netCashNeed - netFundedByCore));
-    const coreEnding = Math.max(0, preWithdrawalCore - Math.min(preWithdrawalCore, grossWithdrawal));
+    const coreEnding = Math.max(0, coreAfterWithdrawal + coreReturn);
     const contingencyEnding = Math.max(0, contingencyOpening - contingencyUsed);
     const totalEnding = coreEnding + contingencyEnding;
     const unfundedGap = Math.max(0, netCashNeed - netFundedByCore - contingencyUsed);
@@ -373,6 +385,7 @@ function runScenario(
       netCashNeed,
       grossWithdrawal,
       taxes,
+      socialSecurityTax,
       contingencyOpening,
       contingencyUsed,
       coreEnding,
@@ -380,7 +393,7 @@ function runScenario(
       totalEnding,
       unfundedGap,
       magiProxy: Math.min(preWithdrawalCore, grossWithdrawal) + alexSocialSecurity + darleneSocialSecurity + earnedIncome - nonNegative(input.darleneNetWages) + nonNegative(input.darleneGrossWages),
-      surplusNotReinvested: Math.max(0, alexSocialSecurity + darleneSocialSecurity + earnedIncome - livingExpenses - mortgage - healthcare),
+      surplusNotReinvested: Math.max(0, alexSocialSecurity + darleneSocialSecurity + earnedIncome - socialSecurityTax - livingExpenses - mortgage - healthcare),
     });
 
     core = coreEnding;
