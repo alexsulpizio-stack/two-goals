@@ -73,6 +73,12 @@ export type RetirementEngineInputs = {
   conservativeTaxPct: number;
   stressTaxPct: number;
   normalizedSpending: number;
+  /**
+   * Current medical costs already inside normalizedSpending (living-cost base-year dollars).
+   * Removed from retirement spending because the healthcare phases model medical costs
+   * separately. Zero leaves spending unchanged.
+   */
+  currentMedicalInSpending: number;
   permanentSpendingAdjustmentPct: number;
   additionalChildSupport: number;
   /** Legacy value retained for backup compatibility; never interpreted as an end year. */
@@ -202,7 +208,7 @@ export const defaultRetirementEngine: RetirementEngineInputs = {
   stressYear0ReturnPct: -15, stressYear1ReturnPct: -5, stressYear2ReturnPct: 1, stressYear3ReturnPct: 2,
   baseInflationPct: 2, conservativeInflationPct: 3, stressInflationPct: 4,
   baseTaxPct: 20, conservativeTaxPct: 25, stressTaxPct: 30,
-  normalizedSpending: 40_000, permanentSpendingAdjustmentPct: 0,
+  normalizedSpending: 40_000, currentMedicalInSpending: 0, permanentSpendingAdjustmentPct: 0,
   additionalChildSupport: 0, childSupportThroughAge: 27, childSupportEndYear: null,
   annualMortgagePayment: 10_000, mortgagePayoffYear: 2035,
   stressExtraChildSupport: 8_000, stressChildSupportThroughAge: 30, stressChildSupportEndYear: null,

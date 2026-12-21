@@ -312,7 +312,11 @@ function runScenario(
   const startingAssets = coreAssetsAtRetirement(input, retirementAge, accumulationReturnPct(input, activeCase, marketCase));
   const maximumAge = Math.min(100, Math.max(retirementAge, Math.round(finite(input.maximumPlanningAge, 100))));
   const targetAge = finite(input.targetPlanningAge, 90);
-  const adjustedNonMortgageSpending = Math.max(0, nonNegative(input.normalizedSpending) - nonNegative(input.annualMortgagePayment)) * (1 - Math.min(100, Math.max(0, finite(input.permanentSpendingAdjustmentPct))) / 100);
+  // Current medical costs inside the spending run rate are removed once, because the healthcare
+  // phases below model retirement medical costs separately. The permanent adjustment then applies
+  // to the remaining non-mortgage, non-medical spending.
+  const nonMortgageNonMedicalSpending = Math.max(0, nonNegative(input.normalizedSpending) - nonNegative(input.annualMortgagePayment) - nonNegative(input.currentMedicalInSpending));
+  const adjustedNonMortgageSpending = nonMortgageNonMedicalSpending * (1 - Math.min(100, Math.max(0, finite(input.permanentSpendingAdjustmentPct))) / 100);
   const projections: ProjectionYear[] = [];
   let core = startingAssets;
   let contingency = input.useLifeInsurance ? nonNegative(input.lifeInsuranceCashValue) : 0;
