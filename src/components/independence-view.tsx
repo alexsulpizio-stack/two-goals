@@ -12,6 +12,7 @@ import {
   formatModelMoney,
   marketCaseLabel,
   runRetirementEngine,
+  stopDateLabel,
   strategyLabel,
   yearlyGapText,
   type EngineStatus,
@@ -47,7 +48,7 @@ function strategyOptions(): Array<{ value: RetirementStrategy; label: string }> 
     { value: "bridge", label: "B · Healthcare bridge job" },
     { value: "contract", label: "C · Contract work" },
     { value: "stress", label: "D · Combined stress" },
-    { value: "age60", label: "E · Age 60 fallback" },
+    { value: "age60", label: "E · Latest stop date fallback" },
   ];
 }
 
@@ -57,6 +58,7 @@ export function IndependenceView() {
   const result = useMemo(() => runRetirementEngine(input), [input]);
   const selected = result.selected;
   const selectedAge = selected.retirementAge;
+  const stopLabel = (age: number) => stopDateLabel(age, input.alexBirthYear);
 
   function updateInput(patch: Partial<RetirementEngineInputs>) {
     setState((previous) => ({
@@ -80,7 +82,7 @@ export function IndependenceView() {
         <p className="text-sm tracking-[0.18em] text-steward uppercase">Goal 02 · Retirement decision engine</p>
         <h1 className="font-heading text-4xl leading-[1.05] text-balance sm:text-5xl">Which path holds up?</h1>
         <p className="text-lg leading-relaxed text-muted-foreground">
-          Compare leaving full-time work at ages 55 through 60. The core case does not require a bridge job, contract income, or a project that does not exist yet.
+          Compare stop dates for full-time work, from {stopLabel(55)} through {stopLabel(60)}. The core case does not require a bridge job, contract income, or a project that does not exist yet.
         </p>
       </section>
 
@@ -97,7 +99,7 @@ export function IndependenceView() {
             <div>
               <p className="text-xs tracking-[0.2em] text-white/70 uppercase">Active decision</p>
               <h2 className="font-heading mt-2 text-3xl leading-tight sm:text-4xl">
-                {strategyLabel(input.selectedStrategy)} at age {selectedAge}
+                {strategyLabel(input.selectedStrategy)} · {stopLabel(selectedAge)}
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/80">
                 {input.selectedStrategy === "stress" ? "Combined sequence stress" : marketCaseLabel(input.selectedMarketCase)} assumptions · main plan through age {selected.targetPlanningAge} · separate long-life model through age {selected.maximumPlanningAge}
@@ -126,16 +128,16 @@ export function IndependenceView() {
               />
               <SelectField
                 id="engine-retirement-age"
-                label="Leave full-time at"
+                label="Stop full-time work"
                 value={String(input.retirementAge)}
                 onChange={(value) => updateInput({ retirementAge: Number(value) })}
-                options={retirementAges.map((age) => ({ value: String(age), label: `Age ${age}` }))}
+                options={retirementAges.map((age) => ({ value: String(age), label: stopLabel(age) }))}
                 dark
               />
             </div>
           </div>
 
-          {input.selectedStrategy === "age60" ? <p className="text-sm text-white/80">Age 60 fallback uses age 60 regardless of the saved leave-full-time age. The saved age is retained for the other strategies.</p> : null}
+          {input.selectedStrategy === "age60" ? <p className="text-sm text-white/80">This fallback always uses {stopLabel(60)}, whatever stop date is saved. The saved date is kept for the other strategies.</p> : null}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <HeroMetric label="Status" value={selected.status} />
@@ -172,7 +174,7 @@ export function IndependenceView() {
       </Card>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Starting core assets" value={formatModelMoney(selected.startingAssets)} note={`Projected to the selected retirement year, age ${selectedAge}.`} />
+        <SummaryCard label="Starting core assets" value={formatModelMoney(selected.startingAssets)} note={`Projected to the stop date: ${stopLabel(selectedAge)}.`} />
         <SummaryCard label="First-year cash need" value={formatModelMoney(selected.firstYearLivingPlusMortgage + selected.firstYearHealthcare)} note="Living, mortgage, and healthcare before Social Security or earned income." />
         <SummaryCard label="First-year required gross withdrawal" value={formatModelMoney(selected.firstYearGrossWithdrawal)} note="Required funding after income, not necessarily an available distribution. Taxes use the same required amount." />
         <SummaryCard label="Bridge-job value" value={formatModelMoney(result.bridgeEffectiveAnnualValue)} note="Net wages plus ACA cost avoided, less job coverage and work costs." />
@@ -180,10 +182,10 @@ export function IndependenceView() {
 
       <Card className="bg-card/80">
         <CardHeader className="border-b">
-          <CardDescription>Retirement age comparison</CardDescription>
+          <CardDescription>Stop date comparison</CardDescription>
           <CardTitle className="font-heading text-2xl">How much does one more year buy?</CardTitle>
           <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-            This table keeps the active strategy and market case constant while moving the full-time exit age from 55 to 60.
+            This table keeps the active strategy and market case constant while moving the last day of full-time work. Each date is December 31, with Alex&apos;s age on that day.
           </p>
         </CardHeader>
         <CardContent className="pt-5">
@@ -193,7 +195,7 @@ export function IndependenceView() {
 
       <Card className="bg-card/80">
         <CardHeader className="border-b">
-          <CardDescription>Strategy comparison · age {selectedAge}</CardDescription>
+          <CardDescription>Strategy comparison · {stopLabel(selectedAge)}</CardDescription>
           <CardTitle className="font-heading text-2xl">What changes if healthcare or income changes?</CardTitle>
           <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">A, B, and C use base market assumptions for comparability. D is a combined sequence, inflation, tax, healthcare, support, and one-time-expense stress—not an isolated market shock.</p>
         </CardHeader>
@@ -234,7 +236,7 @@ export function IndependenceView() {
 
       <Card className="bg-card/80">
         <CardHeader className="border-b">
-          <CardDescription>Stress tests · age {selectedAge}</CardDescription>
+          <CardDescription>Stress tests · {stopLabel(selectedAge)}</CardDescription>
           <CardTitle className="font-heading text-2xl">What could break the base case?</CardTitle>
           <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
             Healthcare, inflation, expense, and support tests change the stated input. Combined D stress combines sequence returns, inflation, tax, healthcare, expense, and support assumptions. Positive support with an unknown end year is NOT TESTED, not an assumed zero-cost success.
@@ -426,7 +428,7 @@ function ComparisonTable({ rows, selectedAge, selectedStrategy }: { rows: Scenar
       <table className="w-full min-w-[52rem] text-sm">
         <thead className="bg-muted/50 text-left text-muted-foreground">
           <tr>
-            <th className="px-4 py-3 font-medium">{selectedAge === undefined ? "Strategy" : "Retirement age"}</th>
+            <th className="px-4 py-3 font-medium">{selectedAge === undefined ? "Strategy" : "Stop full-time work"}</th>
             {selectedAge === undefined ? null : <th className="px-4 py-3 font-medium">Strategy</th>}
             <th className="px-4 py-3 font-medium">Starting core</th>
             <th className="px-4 py-3 font-medium">Main-age {rows[0]?.targetPlanningAge} assets</th>
@@ -442,7 +444,7 @@ function ComparisonTable({ rows, selectedAge, selectedStrategy }: { rows: Scenar
             const isSelected = selectedAge !== undefined ? row.retirementAge === selectedAge : row.strategy === selectedStrategy || (selectedStrategy === "age60" && row.strategy === "full");
             return (
               <tr key={`${row.strategy}-${row.retirementAge}`} className={`border-t border-border/70 ${isSelected ? "bg-steward/5" : ""}`}>
-                <td className="px-4 py-3 font-medium">{selectedAge === undefined ? strategyLabel(row.strategy) : `Age ${row.retirementAge}`}</td>
+                <td className="px-4 py-3 font-medium">{selectedAge === undefined ? strategyLabel(row.strategy) : stopDateLabel(row.retirementAge, row.retirementYear - row.retirementAge)}</td>
                 {selectedAge === undefined ? null : <td className="px-4 py-3 text-muted-foreground">{strategyLabel(row.strategy)}</td>}
                 <td className="px-4 py-3 tabular-nums">{formatModelMoney(row.startingAssets)}</td>
                 <td className="px-4 py-3 tabular-nums">{formatModelMoney(row.endingBalanceAtTarget)}</td>

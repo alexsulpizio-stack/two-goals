@@ -5,7 +5,7 @@ import { Bot, ExternalLink, LockKeyhole, Send, ShieldCheck } from "lucide-react"
 
 import { useAppState } from "@/hooks/use-app-state";
 import { todayKey } from "@/lib/dates";
-import { runRetirementEngine, strategyLabel } from "@/lib/retirement-engine";
+import { runRetirementEngine, stopDateLabel, strategyLabel } from "@/lib/retirement-engine";
 
 type GuideError = {
   message: string;
@@ -81,7 +81,7 @@ export function GuidePanel({
         calculated: {
           inputBasis: state.retirementEngine.isExample ? "Includes synthetic example values; incomplete saved inputs may also be present. Not a complete personal forecast." : "User-saved inputs, still provisional until verified",
           strategy: strategyLabel(state.retirementEngine.selectedStrategy),
-          retirementAge: selected.retirementAge,
+          fullTimeWorkStops: stopDateLabel(selected.retirementAge, state.retirementEngine.alexBirthYear),
           status: selected.status,
           mainPlanningAge: selected.targetPlanningAge,
           mainAgeAggregateAssets: selected.endingBalanceAtTarget,
@@ -98,7 +98,7 @@ export function GuidePanel({
           warnings: selected.warnings,
           limitations: "Historical provisional inputs; pooled accounts; federal tax only, by brackets or a flat rate as selected; account access is not checked; aggregate assets are not verified accessible cash. The 25% margin is an unvalidated retained model heuristic. Main status excludes the separate later-life tail. Required withdrawal and tax amounts are demand, not necessarily funded transactions. Partial income proxy is not ACA MAGI.",
           firstYearHealthcare: selected.firstYearHealthcare,
-          ageComparison: decision.ageComparison.map((row) => ({ age: row.retirementAge, status: row.status, mainPlanningAge: row.targetPlanningAge, mainAgeAggregateAssets: row.endingBalanceAtTarget, age95AggregateAssets: row.endingBalanceAt95, age100AggregateAssets: row.endingBalanceAt100, maximumAnnualGapThroughMainAge: row.maximumUnfundedGap, warnings: row.warnings })),
+          ageComparison: decision.ageComparison.map((row) => ({ fullTimeWorkStops: stopDateLabel(row.retirementAge, state.retirementEngine.alexBirthYear), status: row.status, mainPlanningAge: row.targetPlanningAge, mainAgeAggregateAssets: row.endingBalanceAtTarget, age95AggregateAssets: row.endingBalanceAt95, age100AggregateAssets: row.endingBalanceAt100, maximumAnnualGapThroughMainAge: row.maximumUnfundedGap, warnings: row.warnings })),
           strategyComparison: decision.strategyComparison.map((row) => ({ strategy: strategyLabel(row.strategy), status: row.status, mainPlanningAge: row.targetPlanningAge, mainAgeAggregateAssets: row.endingBalanceAtTarget, age95AggregateAssets: row.endingBalanceAt95, age100AggregateAssets: row.endingBalanceAt100, maximumAnnualGapThroughMainAge: row.maximumUnfundedGap, warnings: row.warnings })),
         },
       },

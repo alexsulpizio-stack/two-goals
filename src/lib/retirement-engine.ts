@@ -166,6 +166,14 @@ function strategyMath(strategy: RetirementStrategy): Exclude<RetirementStrategy,
   return strategy === "age60" ? "full" : strategy;
 }
 
+/**
+ * The model's retirement age N means the first full year without pay is the year Alex turns N,
+ * so full-time pay ends on December 31 of the year before, when he is still N - 1.
+ */
+export function stopDateLabel(retirementAge: number, alexBirthYear: number) {
+  return `End of ${alexBirthYear + retirementAge - 1} (age ${retirementAge - 1})`;
+}
+
 export function strategyLabel(strategy: RetirementStrategy) {
   switch (strategy) {
     case "bridge":
@@ -175,7 +183,7 @@ export function strategyLabel(strategy: RetirementStrategy) {
     case "stress":
       return "Combined D stress";
     case "age60":
-      return "Age 60 fallback";
+      return "Latest stop date fallback";
     default:
       return "Full retirement";
   }

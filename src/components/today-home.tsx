@@ -5,7 +5,7 @@ import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAppState } from "@/hooks/use-app-state";
 import { formatLongDate, todayKey } from "@/lib/dates";
-import { formatModelMoney, runRetirementEngine, strategyLabel, yearlyGapText } from "@/lib/retirement-engine";
+import { formatModelMoney, runRetirementEngine, stopDateLabel, strategyLabel, yearlyGapText } from "@/lib/retirement-engine";
 import { verseOfTheDay } from "@/lib/scripture";
 import { emptyPractice } from "@/lib/types";
 
@@ -24,6 +24,7 @@ export function TodayHome() {
   const completed = practiceLabels.filter(([key]) => practice[key]).length;
   const decision = runRetirementEngine(state.retirementEngine);
   const selected = decision.selected;
+  const stopLabel = stopDateLabel(selected.retirementAge, state.retirementEngine.alexBirthYear);
 
   return (
     <div className="flex flex-col gap-8 sm:gap-10">
@@ -71,7 +72,7 @@ export function TodayHome() {
           <CardHeader className="border-b border-steward/20">
             <CardDescription>Goal 02 · Decision Engine{state.retirementEngine.isExample ? " · EXAMPLE DATA" : " · Provisional saved inputs"}</CardDescription>
             <CardTitle className="font-heading text-2xl sm:text-3xl">
-              {selected.status === "GREEN" ? `Age ${selected.retirementAge} main plan clears the model margin.` : selected.status === "YELLOW" ? `Age ${selected.retirementAge} main plan is thin.` : selected.status === "RED" ? `Age ${selected.retirementAge} main plan has a gap.` : "Planning inputs need attention."}
+              {selected.status === "GREEN" ? `${stopLabel} main plan clears the model margin.` : selected.status === "YELLOW" ? `${stopLabel} main plan is thin.` : selected.status === "RED" ? `${stopLabel} main plan has a gap.` : "Planning inputs need attention."}
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-5 pt-5">
