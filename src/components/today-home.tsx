@@ -5,7 +5,7 @@ import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAppState } from "@/hooks/use-app-state";
 import { formatLongDate, todayKey } from "@/lib/dates";
-import { formatModelMoney, runRetirementEngine, strategyLabel } from "@/lib/retirement-engine";
+import { formatModelMoney, runRetirementEngine, strategyLabel, yearlyGapText } from "@/lib/retirement-engine";
 import { verseOfTheDay } from "@/lib/scripture";
 import { emptyPractice } from "@/lib/types";
 
@@ -78,7 +78,7 @@ export function TodayHome() {
             <div className="grid grid-cols-2 gap-3">
               <Metric label="Strategy" value={strategyLabel(state.retirementEngine.selectedStrategy)} />
               <Metric label={`Age ${selected.targetPlanningAge} aggregate assets`} value={formatModelMoney(selected.endingBalanceAtTarget)} />
-              <Metric label={`Maximum annual gap through ${selected.targetPlanningAge}`} value={selected.maximumUnfundedGap > 1 ? formatModelMoney(selected.maximumUnfundedGap) : "None"} />
+              <Metric label={`Yearly gap in ${state.retirementEngine.livingCostBaseYear} dollars`} value={yearlyGapText(selected)} />
               <Metric label="Healthcare" value={formatModelMoney(selected.firstYearHealthcare)} />
             </div>
             <div className="rounded-xl border border-border/70 bg-background/70 p-4">

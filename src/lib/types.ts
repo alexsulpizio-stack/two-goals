@@ -76,6 +76,8 @@ export type RetirementEngineInputs = {
   baseTaxPct: number;
   conservativeTaxPct: number;
   stressTaxPct: number;
+  /** "flat" applies the scenario rate to every withdrawal; "brackets" uses indexed federal joint brackets. */
+  taxMethod: "flat" | "brackets";
   normalizedSpending: number;
   /**
    * Current medical costs already inside normalizedSpending (living-cost base-year dollars).
@@ -105,6 +107,11 @@ export type RetirementEngineInputs = {
   darleneMedicareStartYear: number;
   alexMedicareStartYear: number;
   stressHealthcareMultiplier: number;
+  /** Percentage points a year that healthcare grows faster than the scenario's general inflation. */
+  healthcareExtraGrowthPct: number;
+  /** Separate stress test only; never part of the main result. */
+  socialSecurityCutPct: number;
+  socialSecurityCutYear: number;
   alexSocialSecurity: Record<ClaimAge, number>;
   darleneSocialSecurity: Record<ClaimAge, number>;
   bridgeHoursPerWeek: number;
@@ -212,7 +219,8 @@ export const defaultRetirementEngine: RetirementEngineInputs = {
   baseReturnPct: 4, conservativeReturnPct: 2, stressNormalReturnPct: 2,
   stressYear0ReturnPct: -15, stressYear1ReturnPct: -5, stressYear2ReturnPct: 1, stressYear3ReturnPct: 2,
   baseInflationPct: 2, conservativeInflationPct: 3, stressInflationPct: 4,
-  baseTaxPct: 20, conservativeTaxPct: 25, stressTaxPct: 30,
+  baseTaxPct: 20, conservativeTaxPct: 25, stressTaxPct: 30, taxMethod: "flat",
+  healthcareExtraGrowthPct: 0, socialSecurityCutPct: 22, socialSecurityCutYear: 2033,
   normalizedSpending: 40_000, currentMedicalInSpending: 0, permanentSpendingAdjustmentPct: 0,
   additionalChildSupport: 0, childSupportThroughAge: 27, childSupportEndYear: null,
   annualMortgagePayment: 10_000, mortgagePayoffYear: 2035,

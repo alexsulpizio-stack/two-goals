@@ -30,9 +30,9 @@ export type ProjectionYear = {
   grossWithdrawal: number;
   /** Withdrawal taxes plus Social Security and pension taxes. */
   taxes: number;
-  /** Tax on 85% of Social Security at the scenario tax rate (the maximum taxable share). */
+  /** Tax on 85% of Social Security (the maximum taxable share), before any savings withdrawal. */
   socialSecurityTax: number;
-  /** Tax on the full pension at the scenario tax rate. */
+  /** Tax on the full pension, before any savings withdrawal. */
   pensionTax: number;
   contingencyOpening: number;
   contingencyUsed: number;
@@ -67,6 +67,12 @@ export type ScenarioSummary = {
   warnings: string[];
   endingBalanceAtMaximum: number;
   maximumUnfundedGap: number;
+  /** Planned yearly spending outside mortgage and healthcare, in living-cost base-year dollars. */
+  plannedLivingBudget: number;
+  /** Largest such budget with no shortfall through the main planning age; null if none works or inputs are incomplete. */
+  affordableLivingBudget: number | null;
+  /** Planned minus affordable budget. Positive is a shortage, negative is room to spare. */
+  yearlyGap: number | null;
   status: EngineStatus;
   interpretation: string;
   projection: ProjectionYear[];
@@ -102,6 +108,8 @@ type ScenarioOverrides = {
   childSupport?: number;
   childSupportEndYear?: number | null;
   forceSequenceReturns?: boolean;
+  socialSecurityCutPct?: number;
+  livingBudget?: number;
 };
 
 type ScenarioCase = {
@@ -116,6 +124,25 @@ const RETIREMENT_AGES = [55, 56, 57, 58, 59, 60];
 /** Maximum share of Social Security benefits subject to federal income tax. */
 const SOCIAL_SECURITY_TAXABLE_SHARE = 0.85;
 
+/**
+ * Federal income tax, married filing jointly, tax year 2027 (IR-2026-133 and Rev. Proc. 2026-35).
+ * Every amount is indexed by the scenario's inflation. State tax is not modeled.
+ */
+const FEDERAL_TAX_YEAR = 2027;
+const FEDERAL_JOINT_BRACKETS: ReadonlyArray<{ upTo: number; rate: number }> = [
+  { upTo: 25_600, rate: 0.10 },
+  { upTo: 104_050, rate: 0.12 },
+  { upTo: 218_250, rate: 0.22 },
+  { upTo: 416_650, rate: 0.24 },
+  { upTo: 529_100, rate: 0.32 },
+  { upTo: 793_650, rate: 0.35 },
+  { upTo: Infinity, rate: 0.37 },
+];
+const FEDERAL_JOINT_DEDUCTION = 33_200;
+const FEDERAL_AGE_65_DEDUCTION = 1_700;
+
+type TaxSegment = { upTo: number; rate: number };
+
 function finite(value: number, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
 }
@@ -126,6 +153,13 @@ function nonNegative(value: number) {
 
 function asRate(percent: number) {
   return finite(percent) / 100;
+}
+
+/** Plain-language yearly gap in living-cost base-year dollars. */
+export function yearlyGapText(summary: ScenarioSummary) {
+  if (summary.yearlyGap === null) return summary.status === "RED" ? "More than the whole budget" : "Not tested";
+  if (Math.abs(summary.yearlyGap) < 1) return "None";
+  return summary.yearlyGap > 0 ? `${formatModelMoney(summary.yearlyGap)} short` : `${formatModelMoney(-summary.yearlyGap)} to spare`;
 }
 
 function strategyMath(strategy: RetirementStrategy): Exclude<RetirementStrategy, "age60"> {
@@ -217,6 +251,53 @@ function scenarioCase(input: RetirementEngineInputs, strategy: RetirementStrateg
   };
 }
 
+/**
+ * Tax as segments of yearly income. The flat method is one segment. The bracket method starts with
+ * the untaxed standard deduction. Conservative and stress cases raise bracket tax in the same
+ * proportion as their saved flat rates (for example 25% over 20% is 1.25 times the tax).
+ */
+function taxSegments(input: RetirementEngineInputs, scenario: ScenarioCase, year: number, alexAge: number, darleneAge: number): TaxSegment[] {
+  const scenarioRate = Math.min(99.9999, Math.max(0, scenario.taxPct)) / 100;
+  if (input.taxMethod !== "brackets") return [{ upTo: Infinity, rate: scenarioRate }];
+  const index = Math.pow(1 + asRate(scenario.inflationPct), Math.max(0, year - FEDERAL_TAX_YEAR));
+  const baseRate = nonNegative(input.baseTaxPct) / 100;
+  const caseMultiplier = baseRate > 0 ? Math.min(2.5, Math.max(1, scenarioRate / baseRate)) : 1;
+  const deduction = (FEDERAL_JOINT_DEDUCTION + FEDERAL_AGE_65_DEDUCTION * (Number(alexAge >= 65) + Number(darleneAge >= 65))) * index;
+  return [
+    { upTo: deduction, rate: 0 },
+    ...FEDERAL_JOINT_BRACKETS.map((bracket) => ({ upTo: deduction + bracket.upTo * index, rate: bracket.rate * caseMultiplier })),
+  ];
+}
+
+function taxOn(segments: TaxSegment[], income: number) {
+  let tax = 0;
+  let from = 0;
+  for (const segment of segments) {
+    if (income <= from) break;
+    tax += (Math.min(income, segment.upTo) - from) * segment.rate;
+    from = segment.upTo;
+  }
+  return tax;
+}
+
+/** Withdrawal needed so that `net` is left after its own tax, stacked on top of other income. */
+function grossUp(segments: TaxSegment[], otherIncome: number, net: number) {
+  let remaining = net;
+  let gross = 0;
+  let from = otherIncome;
+  for (const segment of segments) {
+    if (remaining <= 0) break;
+    if (segment.upTo <= from) continue;
+    const keepRate = 1 - segment.rate;
+    const room = segment.upTo - from;
+    if (remaining <= room * keepRate) return gross + remaining / keepRate;
+    gross += room;
+    remaining -= room * keepRate;
+    from = segment.upTo;
+  }
+  return gross;
+}
+
 function marketReturn(input: RetirementEngineInputs, scenario: ScenarioCase, yearIndex: number) {
   if (!scenario.sequence || yearIndex >= 4) return asRate(scenario.returnPct);
   const returns = [input.stressYear0ReturnPct, input.stressYear1ReturnPct, input.stressYear2ReturnPct, input.stressYear3ReturnPct];
@@ -262,14 +343,19 @@ function pensionAnnual(input: RetirementEngineInputs, alexAge: number) {
 
 function healthcareAnnual(input: RetirementEngineInputs, strategy: RetirementStrategy, alexAge: number, year: number, inflationPct: number, multiplier: number) {
   const bridgeActive = strategyMath(strategy) === "bridge" && alexAge >= input.bridgeStartingAge && alexAge <= input.bridgeEndingAge;
-  const baseCost = bridgeActive
-    ? bridgeHealthcareCost(input)
-    : year >= input.alexMedicareStartYear
-      ? combinedMedicareCost(input)
-      : year >= input.darleneMedicareStartYear
-        ? alexPreMedicareCost(input) + nonNegative(input.darleneMedicareAnnualCost)
-        : acaFamilyTotal(input);
-  return baseCost * Math.pow(1 + asRate(inflationPct), year - input.healthcareCostBaseYear) * (bridgeActive ? 1 : Math.max(0, multiplier));
+  const healthcareGrowth = asRate(inflationPct + finite(input.healthcareExtraGrowthPct));
+  const growthFactor = Math.pow(1 + healthcareGrowth, year - input.healthcareCostBaseYear);
+  if (bridgeActive) {
+    // The job covers Alex and Darlene until she reaches Medicare. From then on her Medicare cost is added.
+    const darleneMedicare = year >= input.darleneMedicareStartYear ? nonNegative(input.darleneMedicareAnnualCost) * Math.max(0, multiplier) : 0;
+    return (bridgeHealthcareCost(input) + darleneMedicare) * growthFactor;
+  }
+  const baseCost = year >= input.alexMedicareStartYear
+    ? combinedMedicareCost(input)
+    : year >= input.darleneMedicareStartYear
+      ? alexPreMedicareCost(input) + nonNegative(input.darleneMedicareAnnualCost)
+      : acaFamilyTotal(input);
+  return baseCost * growthFactor * Math.max(0, multiplier);
 }
 
 /**
@@ -290,7 +376,16 @@ function earnedIncomeAnnual(input: RetirementEngineInputs, strategy: RetirementS
   return darleneIncome + bridgeIncome + contractIncome + projectIncome;
 }
 
-function interpretation(summary: Omit<ScenarioSummary, "interpretation">) {
+/** Income already taxed elsewhere, used only to place withdrawals in the right brackets. */
+function otherTaxableIncome(input: RetirementEngineInputs, strategy: RetirementStrategy, alexAge: number, earnedIncome: number, inflationPct: number, year: number) {
+  const inflationFactor = Math.pow(1 + asRate(inflationPct), Math.max(0, year - input.asOfYear));
+  const bridgeActive = strategyMath(strategy) === "bridge" && alexAge >= input.bridgeStartingAge && alexAge <= input.bridgeEndingAge;
+  const bridgeWithheld = bridgeActive ? (bridgeGrossWages(input) - bridgeNetWages(input)) * inflationFactor : 0;
+  const darleneWithheld = Math.max(0, nonNegative(input.darleneGrossWages) - nonNegative(input.darleneNetWages));
+  return earnedIncome + bridgeWithheld + darleneWithheld;
+}
+
+function interpretation(summary: Omit<ScenarioSummary, "interpretation" | "plannedLivingBudget" | "affordableLivingBudget" | "yearlyGap">) {
   if (summary.status === "INVALID INPUT" || summary.status === "NOT TESTED") {
     return `${summary.status}: ${summary.warnings.join(" ")} Displayed cash flows are incomplete, not a retirement-readiness result.`;
   }
@@ -299,7 +394,7 @@ function interpretation(summary: Omit<ScenarioSummary, "interpretation">) {
     ? ` Separate long-life checks continue through age ${summary.maximumPlanningAge}.`
     : ` A separate later-life shortfall first appears at age ${summary.firstUnfundedAgeAfterTarget} (${summary.firstUnfundedYearAfterTarget}).`;
   if (summary.status === "RED") {
-    return `The model reaches annual unfunded need of ${formatModelMoney(summary.maximumUnfundedGap)} ${main}.${tail}`;
+    return `Money first runs short at age ${summary.firstUnfundedAge}. The largest single-year shortfall is ${formatModelMoney(summary.maximumUnfundedGap)} in future dollars, ${main}.${tail}`;
   }
   return `No modeled shortfall ${main}; ending aggregate assets ${summary.status === "YELLOW" ? "fall below" : "retain at least"} 25% of starting core assets. This retained heuristic is not a validated or segregated liquid reserve.${tail}`;
 }
@@ -315,6 +410,16 @@ export function formatModelMoney(amount: number | null) {
   return amount < 0 ? `−${value}` : value;
 }
 
+/** Yearly spending outside mortgage and healthcare that the plan expects, in living-cost base-year dollars. */
+function plannedLivingBudget(input: RetirementEngineInputs) {
+  // Current medical costs inside the spending run rate are removed once, because the healthcare
+  // phases model retirement medical costs separately. The permanent adjustment then applies
+  // to the remaining non-mortgage, non-medical spending.
+  const nonMortgageNonMedical = Math.max(0, nonNegative(input.normalizedSpending) - nonNegative(input.annualMortgagePayment) - nonNegative(input.currentMedicalInSpending));
+  return nonMortgageNonMedical * (1 - Math.min(100, Math.max(0, finite(input.permanentSpendingAdjustmentPct))) / 100);
+}
+
+/** Runs one scenario and works out the yearly gap in today's dollars. */
 function runScenario(
   input: RetirementEngineInputs,
   displayStrategy: RetirementStrategy,
@@ -322,17 +427,37 @@ function runScenario(
   marketCase: MarketCase,
   overrides: ScenarioOverrides = {},
 ): ScenarioSummary {
+  const summary = projectScenario(input, displayStrategy, retirementAge, marketCase, overrides);
+  const planned = plannedLivingBudget(input);
+  const incomplete = { ...summary, plannedLivingBudget: planned, affordableLivingBudget: null, yearlyGap: null };
+  if (summary.status === "INVALID INPUT" || summary.status === "NOT TESTED") return incomplete;
+  const lasts = (livingBudget: number) => projectScenario(input, displayStrategy, retirementAge, marketCase, { ...overrides, livingBudget }).maximumUnfundedGap <= 1;
+  if (!lasts(0)) return incomplete;
+  let low = 0;
+  let high = Math.max(10_000, planned * 2);
+  for (let i = 0; i < 40 && lasts(high); i += 1) { low = high; high *= 2; }
+  while (high - low > 0.01 && high - low > high * 1e-12) {
+    const middle = (low + high) / 2;
+    if (lasts(middle)) low = middle; else high = middle;
+  }
+  return { ...summary, plannedLivingBudget: planned, affordableLivingBudget: low, yearlyGap: planned - low };
+}
+
+function projectScenario(
+  input: RetirementEngineInputs,
+  displayStrategy: RetirementStrategy,
+  retirementAge: number,
+  marketCase: MarketCase,
+  overrides: ScenarioOverrides = {},
+): Omit<ScenarioSummary, "plannedLivingBudget" | "affordableLivingBudget" | "yearlyGap"> {
   const strategy = strategyMath(displayStrategy);
   const activeCase = scenarioCase(input, strategy, marketCase, overrides);
   const retirementYear = input.alexBirthYear + retirementAge;
   const startingAssets = coreAssetsAtRetirement(input, retirementAge, accumulationReturnPct(input, activeCase, marketCase));
   const maximumAge = Math.min(100, Math.max(retirementAge, Math.round(finite(input.maximumPlanningAge, 100))));
   const targetAge = finite(input.targetPlanningAge, 90);
-  // Current medical costs inside the spending run rate are removed once, because the healthcare
-  // phases below model retirement medical costs separately. The permanent adjustment then applies
-  // to the remaining non-mortgage, non-medical spending.
-  const nonMortgageNonMedicalSpending = Math.max(0, nonNegative(input.normalizedSpending) - nonNegative(input.annualMortgagePayment) - nonNegative(input.currentMedicalInSpending));
-  const adjustedNonMortgageSpending = nonMortgageNonMedicalSpending * (1 - Math.min(100, Math.max(0, finite(input.permanentSpendingAdjustmentPct))) / 100);
+  const adjustedNonMortgageSpending = overrides.livingBudget ?? plannedLivingBudget(input);
+  const socialSecurityCut = Math.min(100, nonNegative(overrides.socialSecurityCutPct ?? 0)) / 100;
   const projections: ProjectionYear[] = [];
   let core = startingAssets;
   let contingency = input.useLifeInsurance ? nonNegative(input.lifeInsuranceCashValue) : 0;
@@ -353,24 +478,31 @@ function runScenario(
     // The payoff year is the last year with payments and is counted as a full year (conservative).
     const mortgage = year <= Math.round(nonNegative(input.mortgagePayoffYear)) ? nonNegative(input.annualMortgagePayment) : 0;
     const healthcare = healthcareAnnual(input, strategy, age, year, activeCase.inflationPct, activeCase.healthcareMultiplier);
-    const alexSocialSecurity = socialSecurityAnnual(input, "alex", input.alexClaimAge, age, year, activeCase.inflationPct);
-    const darleneSocialSecurity = socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year, activeCase.inflationPct);
+    const payableShare = year >= input.socialSecurityCutYear ? 1 - socialSecurityCut : 1;
+    const alexSocialSecurity = payableShare * socialSecurityAnnual(input, "alex", input.alexClaimAge, age, year, activeCase.inflationPct);
+    const darleneSocialSecurity = payableShare * socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year, activeCase.inflationPct);
     const earnedIncome = earnedIncomeAnnual(input, strategy, age, activeCase.inflationPct, year);
     const pension = pensionAnnual(input, age);
     const coreOpening = core;
-    const taxRate = Math.min(99.9999, Math.max(0, activeCase.taxPct)) / 100;
-    // Conservative: up to 85% of Social Security can be federally taxable; tax that full share at the scenario rate.
-    const socialSecurityTax = (alexSocialSecurity + darleneSocialSecurity) * SOCIAL_SECURITY_TAXABLE_SHARE * taxRate;
-    const pensionTax = pension * taxRate;
+    const segments = taxSegments(input, activeCase, year, age, darleneAge);
+    // Wages and other income are entered after tax, but with brackets they use up the low rates first.
+    const priorIncome = input.taxMethod === "brackets" ? otherTaxableIncome(input, strategy, age, earnedIncome, activeCase.inflationPct, year) : 0;
+    // Conservative: up to 85% of Social Security can be federally taxable; tax that full share.
+    const taxableBenefits = (alexSocialSecurity + darleneSocialSecurity) * SOCIAL_SECURITY_TAXABLE_SHARE;
+    const fixedIncome = priorIncome + taxableBenefits + pension;
+    const fixedIncomeTax = taxOn(segments, fixedIncome) - taxOn(segments, priorIncome);
+    const pensionTax = taxableBenefits + pension > 0 ? fixedIncomeTax * pension / (taxableBenefits + pension) : 0;
+    const socialSecurityTax = fixedIncomeTax - pensionTax;
+    const withdrawalTax = (withdrawal: number) => taxOn(segments, fixedIncome + withdrawal) - taxOn(segments, fixedIncome);
     const netCashNeed = Math.max(0, livingExpenses + mortgage + healthcare + socialSecurityTax + pensionTax - alexSocialSecurity - darleneSocialSecurity - pension - earnedIncome);
-    const grossWithdrawal = netCashNeed > 0 ? netCashNeed / (1 - taxRate) : 0;
+    const grossWithdrawal = netCashNeed > 0 ? grossUp(segments, fixedIncome, netCashNeed) : 0;
     // Conservative timing: the year's withdrawal comes out at the start of the year, so it earns no return.
     const preWithdrawalCore = coreOpening;
     const withdrawnFromCore = Math.min(preWithdrawalCore, grossWithdrawal);
     const coreAfterWithdrawal = preWithdrawalCore - withdrawnFromCore;
     const coreReturn = coreAfterWithdrawal * returnRate;
-    const taxes = grossWithdrawal * taxRate + socialSecurityTax + pensionTax;
-    const netFundedByCore = withdrawnFromCore * (1 - taxRate);
+    const taxes = withdrawalTax(grossWithdrawal) + socialSecurityTax + pensionTax;
+    const netFundedByCore = withdrawnFromCore - withdrawalTax(withdrawnFromCore);
     const contingencyOpening = contingency;
     const contingencyUsed = Math.min(contingencyOpening, Math.max(0, netCashNeed - netFundedByCore));
     const coreEnding = Math.max(0, coreAfterWithdrawal + coreReturn);
@@ -468,6 +600,7 @@ function stressTestSummaries(input: RetirementEngineInputs) {
     { name: "One-time unexpected expense", multiplier: 1, overrides: { oneTimeExpense: input.oneTimeUnexpectedExpense, forceSequenceReturns: false } },
     { name: "Extended child support", multiplier: 1, overrides: { childSupport: input.stressExtraChildSupport, childSupportEndYear: input.stressChildSupportEndYear } },
     { name: "Combined D stress", multiplier: Math.max(0, input.stressHealthcareMultiplier), overrides: { forceSequenceReturns: true, healthcareMultiplier: input.stressHealthcareMultiplier } },
+    { name: "Social Security cut", multiplier: 1, overrides: { socialSecurityCutPct: input.socialSecurityCutPct } },
   ];
 
   return tests.map((test) => {
@@ -498,6 +631,10 @@ export function validateRetirementInputs(input: RetirementEngineInputs): string[
   if (!["base", "conservative", "sequence"].includes(input.selectedMarketCase)) warnings.push("Select a supported market case.");
   if (!Number.isInteger(input.retirementAge) || input.retirementAge < 55 || input.retirementAge > 60) warnings.push("Retirement age must be 55–60.");
   if (![62, 67, 70].includes(input.alexClaimAge) || ![62, 67, 70].includes(input.darleneClaimAge)) warnings.push("Social Security claim ages must be 62, 67 or 70; unsupported ages are not assigned another benefit.");
+  if (input.taxMethod !== "flat" && input.taxMethod !== "brackets") warnings.push("Select a supported tax method.");
+  if (input.healthcareExtraGrowthPct < -5 || input.healthcareExtraGrowthPct > 15) warnings.push("Healthcare growth above inflation must be from -5 to 15 points.");
+  if (input.socialSecurityCutPct < 0 || input.socialSecurityCutPct > 100) warnings.push("The Social Security cut must be 0–100%.");
+  if (!Number.isInteger(input.socialSecurityCutYear)) warnings.push("The Social Security cut year must be a whole calendar year.");
   if (!Number.isInteger(input.pensionStartAge) || input.pensionStartAge < 55 || input.pensionStartAge > 100) warnings.push("Pension start age must be 55–100.");
   if (!Number.isInteger(input.maximumPlanningAge) || input.maximumPlanningAge < (input.selectedStrategy === "age60" ? 60 : input.retirementAge) || input.maximumPlanningAge > 100) warnings.push("Maximum modeled age must be from retirement age to 100.");
   if (!Number.isInteger(input.targetPlanningAge) || input.targetPlanningAge < 55 || input.targetPlanningAge > 100) warnings.push("Main planning age must be 55–100.");

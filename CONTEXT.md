@@ -61,6 +61,15 @@ Added Dec 22, 2026: a pension with a start age ("Monthly pension before tax," "P
 
 Confirmed by Al Dec 22, 2026: the ACA cost covers Alex and Darlene only; no child will need coverage in 2032. Screen labels now say so. The saved field names (`acaFamily...`) are unchanged so saved plans still load.
 
+Changed Dec 22, 2026, after a full audit (approved by Al):
+- **Tax method:** federal joint brackets (2027 law, indexed by inflation) or the old flat rate. With brackets, conservative and stress cases scale the tax by the ratio of their saved flat rates. Update `FEDERAL_JOINT_BRACKETS` when the law or yearly figures change.
+- **Healthcare growth above inflation:** added to general inflation in every case.
+- **Social Security cut:** a separate stress test, never part of the main result.
+- **Yearly gap:** planned spending minus the most that lasts through the main planning age, in living-cost base-year dollars. Shown first; the largest single-year shortfall is in future dollars.
+- **Bridge job:** adds Darlene's Medicare cost once she reaches Medicare.
+- Removed the "Use approved timing" button: it would have changed Al's chosen planning age.
+- Older saved plans load with the flat tax and no extra healthcare growth, so nothing changes until those inputs are set.
+
 ## Workflow
 
 Auto-merge and auto-deploy are both enabled for this project by preference. Ship validated work rather than pausing for approval at each step — this does not extend to destructive operations or unrelated changes.

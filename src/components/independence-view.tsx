@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +13,7 @@ import {
   marketCaseLabel,
   runRetirementEngine,
   strategyLabel,
+  yearlyGapText,
   type EngineStatus,
   type ScenarioSummary,
 } from "@/lib/retirement-engine";
@@ -87,14 +87,8 @@ export function IndependenceView() {
       <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950" aria-label="Planning limitations">
         <p className="font-semibold">{input.isExample ? "INCLUDES EXAMPLE DATA — not a complete personal forecast" : "Saved assumptions · provisional planning, not verified retirement readiness"}</p>
         {input.isExample ? <p className="mt-2 leading-relaxed">Fresh starter values are fictional examples, not household records. Incomplete saved plans may also contain example-filled fields; values that were supplied are preserved. Enter or restore your own verified assumptions before using results for a personal decision.</p> : null}
-        <p className="mt-2 leading-relaxed">Balances, spending, benefit estimates, and healthcare placeholders need current evidence. The model pools assets and applies a simplified flat tax rate to withdrawals and to 85% of Social Security (the maximum taxable share). Each year&apos;s withdrawal is taken at the start of the year, before returns. Both choices lean conservative; it does not establish account access, ACA eligibility, or cash available to spend. Healthcare may overlap spending already included in the historical run rate.</p>
+        <p className="mt-2 leading-relaxed">Balances, spending, benefit estimates, and healthcare placeholders need current evidence. The model pools assets and taxes withdrawals, the pension and 85% of Social Security (the maximum taxable share), using either federal brackets or a flat rate. State tax is not included. Each year&apos;s withdrawal is taken at the start of the year, before returns. Both choices lean conservative; it does not establish account access, ACA eligibility, or cash available to spend. Healthcare may overlap spending already included in the historical run rate.</p>
         <p className="mt-2 leading-relaxed">For older saved plans without price-base controls, living and healthcare price years initially use that plan’s as-of year. This is a provisional migration basis: confirm the two price years against the source amounts before relying on results.</p>
-        {input.retirementAge !== 59 || input.targetPlanningAge !== 90 ? (
-          <div className="mt-4 flex flex-col items-start gap-3 border-t border-amber-300 pt-4">
-            <p>Your saved timing has been retained. Results use the timing shown below, not the approved retirement-age-59 / main-age-90 plan. Changing timing here leaves financial amounts and other assumptions untouched. The selected strategy is unchanged; Age 60 fallback still overrides the exit age to 60.</p>
-            <Button variant="outline" onClick={() => updateInput({ retirementAge: 59, targetPlanningAge: 90 })}>Use approved timing: retire 59 / plan through 90</Button>
-          </div>
-        ) : null}
       </section>
 
       <section className="rounded-3xl bg-steward p-5 text-white sm:p-8">
@@ -143,16 +137,18 @@ export function IndependenceView() {
 
           {input.selectedStrategy === "age60" ? <p className="text-sm text-white/80">Age 60 fallback uses age 60 regardless of the saved leave-full-time age. The saved age is retained for the other strategies.</p> : null}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <HeroMetric label="Status" value={selected.status} />
+            <HeroMetric label={`Yearly gap in ${input.livingCostBaseYear} dollars`} value={yearlyGapText(selected)} />
             <HeroMetric label={`Age ${selected.targetPlanningAge} aggregate assets`} value={formatModelMoney(selected.endingBalanceAtTarget)} />
-            <HeroMetric label={`Maximum annual gap through ${selected.targetPlanningAge}`} value={gapText(selected.maximumUnfundedGap)} />
+            <HeroMetric label={`Largest single-year shortfall through ${selected.targetPlanningAge} (future dollars)`} value={gapText(selected.maximumUnfundedGap)} />
             <HeroMetric label="First-year healthcare" value={formatModelMoney(selected.firstYearHealthcare)} />
           </div>
 
           <div className="rounded-2xl border border-white/20 bg-white/10 p-5">
             <p className="text-xs tracking-[0.18em] text-white/70 uppercase">Decision readout</p>
             <p className="font-heading mt-2 text-2xl leading-tight">{selected.interpretation}</p>
+            {selected.affordableLivingBudget !== null ? <p className="mt-2 text-sm leading-relaxed text-white/90">Planned spending outside healthcare and the mortgage is {formatModelMoney(selected.plannedLivingBudget)} a year. The most that lasts through age {selected.targetPlanningAge} is {formatModelMoney(selected.affordableLivingBudget)}, both in {input.livingCostBaseYear} dollars.</p> : null}
             <p className="mt-2 text-sm leading-relaxed text-white/80">
               The 25% of starting-assets margin is a retained model heuristic, not a validated financial standard or a segregated liquid reserve. Main-plan status does not establish that the later-life years are funded.
             </p>
@@ -277,7 +273,7 @@ export function IndependenceView() {
             <NumberField id="engine-as-of-year" label="As-of year" value={input.asOfYear} onChange={(value) => updateInput({ asOfYear: value })} />
             <NumberField id="engine-alex-birth-year" label="Alex birth year" value={input.alexBirthYear} onChange={(value) => updateInput({ alexBirthYear: value })} />
             <NumberField id="engine-darlene-birth-year" label="Darlene birth year" value={input.darleneBirthYear} onChange={(value) => updateInput({ darleneBirthYear: value })} />
-            <NumberField id="engine-target-age" label="Main expense-planning age" hint="Inclusive boundary for headline status, minimum assets, and maximum annual gap. Approved plan: age 90." value={input.targetPlanningAge} onChange={(value) => updateInput({ targetPlanningAge: value })} min={55} max={100} />
+            <NumberField id="engine-target-age" label="Main expense-planning age" hint="Inclusive boundary for headline status, minimum assets, and the yearly gap." value={input.targetPlanningAge} onChange={(value) => updateInput({ targetPlanningAge: value })} min={55} max={100} />
             <NumberField id="engine-max-age" label="Long-life model extent" hint="Annual calculations continue independently through this age; default 100. A shorter extent leaves later checks unmodeled." value={input.maximumPlanningAge} onChange={(value) => updateInput({ maximumPlanningAge: value })} min={55} max={100} />
             <div className="flex flex-col justify-end gap-2 rounded-2xl border border-border/70 bg-muted/30 p-4 sm:col-span-2 lg:col-span-3">
               <label className="flex items-start gap-3 text-sm">
@@ -323,6 +319,7 @@ export function IndependenceView() {
             <NumberField id="engine-darlene-medicare-year" label="Darlene Medicare start year" value={input.darleneMedicareStartYear} onChange={(value) => updateInput({ darleneMedicareStartYear: value })} />
             <NumberField id="engine-alex-medicare-year" label="Alex Medicare start year" value={input.alexMedicareStartYear} onChange={(value) => updateInput({ alexMedicareStartYear: value })} />
             <NumberField id="engine-healthcare-stress" label="Combined-stress healthcare multiplier" suffix="x" value={input.stressHealthcareMultiplier} onChange={(value) => updateInput({ stressHealthcareMultiplier: value })} min={0} step={0.05} />
+            <NumberField id="engine-healthcare-extra-growth" label="Healthcare growth above inflation" suffix="%" hint={`Added to general inflation in every case. Base healthcare growth is now ${Math.round((input.baseInflationPct + input.healthcareExtraGrowthPct) * 100) / 100}% a year.`} value={input.healthcareExtraGrowthPct} onChange={(value) => updateInput({ healthcareExtraGrowthPct: value })} min={-5} max={15} step={0.1} />
           </CardContent>
         </Card>
 
@@ -374,7 +371,11 @@ export function IndependenceView() {
             <NumberField id="engine-conservative-return" label="Conservative nominal return" suffix="%" value={input.conservativeReturnPct} onChange={(value) => updateInput({ conservativeReturnPct: value })} step={0.1} />
             <NumberField id="engine-base-inflation" label="Base inflation" suffix="%" value={input.baseInflationPct} onChange={(value) => updateInput({ baseInflationPct: value })} step={0.1} />
             <NumberField id="engine-conservative-inflation" label="Conservative inflation" suffix="%" value={input.conservativeInflationPct} onChange={(value) => updateInput({ conservativeInflationPct: value })} step={0.1} />
-            <NumberField id="engine-base-tax" label="Base effective tax rate" suffix="%" hint="Applied to savings withdrawals, the pension, and 85% of Social Security." value={input.baseTaxPct} onChange={(value) => updateInput({ baseTaxPct: value })} min={0} max={95} step={0.1} />
+            <div className="flex flex-col gap-2">
+              <SelectField id="engine-tax-method" label="Tax method" value={input.taxMethod} onChange={(value) => updateInput({ taxMethod: value as RetirementEngineInputs["taxMethod"] })} options={[{ value: "brackets", label: "Federal brackets (married, 2027 law)" }, { value: "flat", label: "Flat rate" }]} />
+              <p className="text-xs leading-relaxed text-muted-foreground">Brackets and the standard deduction rise with inflation. With brackets, the rates below only set how much higher taxes are in the conservative and stress cases.</p>
+            </div>
+            <NumberField id="engine-base-tax" label="Base effective tax rate" suffix="%" hint="Flat method: applied to savings withdrawals, the pension, and 85% of Social Security." value={input.baseTaxPct} onChange={(value) => updateInput({ baseTaxPct: value })} min={0} max={95} step={0.1} />
             <NumberField id="engine-conservative-tax" label="Conservative tax rate" suffix="%" value={input.conservativeTaxPct} onChange={(value) => updateInput({ conservativeTaxPct: value })} min={0} max={95} step={0.1} />
             <NumberField id="engine-stress-inflation" label="Stress inflation" suffix="%" value={input.stressInflationPct} onChange={(value) => updateInput({ stressInflationPct: value })} step={0.1} />
             <NumberField id="engine-stress-tax" label="Stress tax rate" suffix="%" value={input.stressTaxPct} onChange={(value) => updateInput({ stressTaxPct: value })} min={0} max={95} step={0.1} />
@@ -384,6 +385,8 @@ export function IndependenceView() {
             <NumberField id="engine-stress-year-3" label="Stress year 3 return" suffix="%" value={input.stressYear3ReturnPct} onChange={(value) => updateInput({ stressYear3ReturnPct: value })} step={0.1} />
             <NumberField id="engine-stress-child-support" label="Stress total child support" hint="Replaces base support in D and the extended-support test; it is not added on top." value={input.stressExtraChildSupport} onChange={(value) => updateInput({ stressExtraChildSupport: value })} />
             <NullableYearField id="engine-stress-child-end-year" label="Stress support end calendar year" hint={`Inclusive. If support is positive and this is blank, D and support tests are NOT TESTED. Legacy Alex-age value ${input.stressChildSupportThroughAge} remains saved but inactive.`} value={input.stressChildSupportEndYear} onChange={(value) => updateInput({ stressChildSupportEndYear: value })} />
+            <NumberField id="engine-ss-cut" label="Social Security cut test" suffix="%" hint="Used only in the Social Security cut stress test, never in the main result." value={input.socialSecurityCutPct} onChange={(value) => updateInput({ socialSecurityCutPct: value })} min={0} max={100} step={1} />
+            <NumberField id="engine-ss-cut-year" label="Social Security cut start year" value={input.socialSecurityCutYear} onChange={(value) => updateInput({ socialSecurityCutYear: value })} />
             <NumberField id="engine-stress-expense" label="One-time unexpected expense" value={input.oneTimeUnexpectedExpense} onChange={(value) => updateInput({ oneTimeUnexpectedExpense: value })} />
           </CardContent>
         </Card>
@@ -429,7 +432,8 @@ function ComparisonTable({ rows, selectedAge, selectedStrategy }: { rows: Scenar
             <th className="px-4 py-3 font-medium">Main-age {rows[0]?.targetPlanningAge} assets</th>
             <th className="px-4 py-3 font-medium">Age 95 assets</th>
             <th className="px-4 py-3 font-medium">Age 100 assets</th>
-            <th className="px-4 py-3 font-medium">Main-horizon max annual gap</th>
+            <th className="px-4 py-3 font-medium">Yearly gap (today&apos;s dollars)</th>
+            <th className="px-4 py-3 font-medium">Largest single-year shortfall (future dollars)</th>
             <th className="px-4 py-3 font-medium">Main status</th>
           </tr>
         </thead>
@@ -444,6 +448,7 @@ function ComparisonTable({ rows, selectedAge, selectedStrategy }: { rows: Scenar
                 <td className="px-4 py-3 tabular-nums">{formatModelMoney(row.endingBalanceAtTarget)}</td>
                 <td className="px-4 py-3 tabular-nums">{balanceText(row.endingBalanceAt95)}</td>
                 <td className="px-4 py-3 tabular-nums">{balanceText(row.endingBalanceAt100)}</td>
+                <td className="px-4 py-3 tabular-nums">{yearlyGapText(row)}</td>
                 <td className="px-4 py-3 tabular-nums">{gapText(row.maximumUnfundedGap)}</td>
                 <td className="px-4 py-3"><StatusBadge status={row.status} />{row.warnings.length ? <p className="mt-2 max-w-xs text-xs text-muted-foreground">{row.warnings.join(" ")}</p> : null}</td>
               </tr>
@@ -460,7 +465,7 @@ function StressTable({ tests }: { tests: ReturnType<typeof runRetirementEngine>[
     <div className="overflow-x-auto rounded-2xl border">
       <table className="w-full min-w-[48rem] text-sm">
         <thead className="bg-muted/50 text-left text-muted-foreground">
-          <tr><th className="px-4 py-3 font-medium">Test</th><th className="px-4 py-3 font-medium">Healthcare</th><th className="px-4 py-3 font-medium">Inflation</th><th className="px-4 py-3 font-medium">Main-age {tests[0]?.summary.targetPlanningAge} assets</th><th className="px-4 py-3 font-medium">Main-horizon max annual gap</th><th className="px-4 py-3 font-medium">Main status</th></tr>
+          <tr><th className="px-4 py-3 font-medium">Test</th><th className="px-4 py-3 font-medium">Healthcare</th><th className="px-4 py-3 font-medium">Inflation</th><th className="px-4 py-3 font-medium">Main-age {tests[0]?.summary.targetPlanningAge} assets</th><th className="px-4 py-3 font-medium">Yearly gap (today&apos;s dollars)</th><th className="px-4 py-3 font-medium">Largest single-year shortfall (future dollars)</th><th className="px-4 py-3 font-medium">Main status</th></tr>
         </thead>
         <tbody>
           {tests.map((test) => (
@@ -469,6 +474,7 @@ function StressTable({ tests }: { tests: ReturnType<typeof runRetirementEngine>[
               <td className="px-4 py-3 tabular-nums">{test.healthcareMultiplier.toFixed(2)}x</td>
               <td className="px-4 py-3 tabular-nums">{percent(test.inflation)}</td>
               <td className="px-4 py-3 tabular-nums">{formatModelMoney(test.summary.endingBalanceAtTarget)}</td>
+              <td className="px-4 py-3 tabular-nums">{yearlyGapText(test.summary)}</td>
               <td className="px-4 py-3 tabular-nums">{gapText(test.summary.maximumUnfundedGap)}</td>
               <td className="px-4 py-3"><StatusBadge status={test.summary.status} />{test.summary.warnings.length ? <p className="mt-2 max-w-xs text-xs text-muted-foreground">{test.summary.warnings.join(" ")}</p> : null}</td>
             </tr>
