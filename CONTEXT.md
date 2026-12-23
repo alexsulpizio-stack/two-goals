@@ -59,6 +59,8 @@ Al wants results conservative (Dec 20, 2026). Done: 85% of Social Security is ta
 
 Added Dec 22, 2026: a pension with a start age ("Monthly pension before tax," "Pension start age"). It counts in every strategy, never rises with inflation, and is fully taxed at the scenario rate. Defaults to $0 at 65, so older saved plans are unchanged. Real amounts stay in the saved plan, never in this public repo.
 
+Confirmed by Al Dec 22, 2026: the ACA cost covers Alex and Darlene only; no child will need coverage in 2032. Screen labels now say so. The saved field names (`acaFamily...`) are unchanged so saved plans still load.
+
 ## Workflow
 
 Auto-merge and auto-deploy are both enabled for this project by preference. Ship validated work rather than pausing for approval at each step — this does not extend to destructive operations or unrelated changes.
