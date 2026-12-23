@@ -225,10 +225,10 @@ export function IndependenceView() {
             <p className="text-xs tracking-[0.18em] text-faith uppercase">The healthcare transition</p>
             <p className="font-heading mt-2 text-2xl leading-tight">Healthcare is modeled as a phase change, not a flat guess.</p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              The model uses family ACA cost before Darlene reaches Medicare, Alex-only pre-Medicare cost plus Darlene’s Medicare cost during the transition, and combined Medicare cost afterward. A bridge job replaces the ACA family cost while its coverage is active.
+              The model uses the marketplace (ACA) cost for Alex and Darlene before Darlene reaches Medicare, Alex-only pre-Medicare cost plus Darlene’s Medicare cost during the transition, and combined Medicare cost afterward. A bridge job replaces the marketplace cost while its coverage is active.
             </p>
             <div className="mt-4 grid gap-2 text-sm">
-              <DetailRow label="Family ACA estimate" value={formatModelMoney(result.acaFamilyTotal)} />
+              <DetailRow label="Alex and Darlene marketplace (ACA) estimate" value={formatModelMoney(result.acaFamilyTotal)} />
               <DetailRow label="Alex pre-Medicare estimate" value={formatModelMoney(result.alexPreMedicareCost)} />
               <DetailRow label="Combined Medicare estimate" value={formatModelMoney(result.combinedMedicareCost)} />
             </div>
@@ -246,7 +246,7 @@ export function IndependenceView() {
         </CardHeader>
         <CardContent className="pt-5">
           <StressTable tests={result.stressTests} />
-          <p className="mt-4 text-sm text-muted-foreground">Highest tested family healthcare baseline with no main-horizon gap: {result.healthcareTolerance === null ? "None of the tested cases passes, or inputs are incomplete." : `${formatModelMoney(result.healthcareTolerance)} in healthcare-base-year dollars.`} This is a discrete sensitivity check, not a quote or a spending ceiling.</p>
+          <p className="mt-4 text-sm text-muted-foreground">Highest tested Alex and Darlene marketplace healthcare baseline with no main-horizon gap: {result.healthcareTolerance === null ? "None of the tested cases passes, or inputs are incomplete." : `${formatModelMoney(result.healthcareTolerance)} in healthcare-base-year dollars.`} This is a discrete sensitivity check, not a quote or a spending ceiling.</p>
         </CardContent>
       </Card>
 
@@ -313,9 +313,9 @@ export function IndependenceView() {
           </CardHeader>
           <CardContent className="grid gap-5 pt-5 sm:grid-cols-2 lg:grid-cols-3">
             <NumberField id="engine-healthcare-base-year" label="Healthcare price base year" hint="Provisional historical cost basis. Healthcare costs grow from this year, not from retirement; replace placeholders with evidence-based quotes." value={input.healthcareCostBaseYear} onChange={(value) => updateInput({ healthcareCostBaseYear: value })} />
-            <NumberField id="engine-aca-gross" label="ACA family gross premium" value={input.acaFamilyGrossPremium} onChange={(value) => updateInput({ acaFamilyGrossPremium: value })} />
-            <NumberField id="engine-aca-subsidy" label="ACA family subsidy estimate" value={input.acaFamilySubsidyEstimate} onChange={(value) => updateInput({ acaFamilySubsidyEstimate: value })} />
-            <NumberField id="engine-aca-oop" label="ACA family out-of-pocket budget" value={input.acaFamilyOutOfPocket} onChange={(value) => updateInput({ acaFamilyOutOfPocket: value })} />
+            <NumberField id="engine-aca-gross" label="ACA gross premium: Alex and Darlene" hint="Yearly marketplace premium for the two of you before Darlene reaches Medicare. No children are included." value={input.acaFamilyGrossPremium} onChange={(value) => updateInput({ acaFamilyGrossPremium: value })} />
+            <NumberField id="engine-aca-subsidy" label="ACA subsidy estimate: Alex and Darlene" value={input.acaFamilySubsidyEstimate} onChange={(value) => updateInput({ acaFamilySubsidyEstimate: value })} />
+            <NumberField id="engine-aca-oop" label="ACA out-of-pocket budget: Alex and Darlene" value={input.acaFamilyOutOfPocket} onChange={(value) => updateInput({ acaFamilyOutOfPocket: value })} />
             <NumberField id="engine-alex-single-premium" label="Alex single net premium" value={input.alexSingleNetPremium} onChange={(value) => updateInput({ alexSingleNetPremium: value })} />
             <NumberField id="engine-alex-single-oop" label="Alex single out-of-pocket budget" value={input.alexSingleOutOfPocket} onChange={(value) => updateInput({ alexSingleOutOfPocket: value })} />
             <NumberField id="engine-darlene-medicare" label="Darlene Medicare annual cost" value={input.darleneMedicareAnnualCost} onChange={(value) => updateInput({ darleneMedicareAnnualCost: value })} />
@@ -341,7 +341,7 @@ export function IndependenceView() {
           <CardHeader className="border-b">
             <CardDescription>5 · Healthcare bridge job</CardDescription>
             <CardTitle className="font-heading text-2xl">Measure the job by total economic value.</CardTitle>
-            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">The model counts after-tax wages plus the family healthcare cost avoided, then subtracts employee coverage, expected out-of-pocket costs, and work costs.</p>
+            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">The model counts after-tax wages plus the Alex and Darlene marketplace healthcare cost avoided, then subtracts employee coverage, expected out-of-pocket costs, and work costs.</p>
           </CardHeader>
           <CardContent className="grid gap-5 pt-5 sm:grid-cols-2 lg:grid-cols-3">
             <NumberField id="engine-bridge-hours" label="Hours per week" value={input.bridgeHoursPerWeek} onChange={(value) => updateInput({ bridgeHoursPerWeek: value })} min={0} step={0.5} />
