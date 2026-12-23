@@ -19,7 +19,8 @@ const fixture: RetirementEngineInputs = {
   baseReturnPct: 4, conservativeReturnPct: 2, stressNormalReturnPct: 2,
   stressYear0ReturnPct: -15, stressYear1ReturnPct: -5, stressYear2ReturnPct: 1, stressYear3ReturnPct: 2,
   baseInflationPct: 2, conservativeInflationPct: 3, stressInflationPct: 4,
-  baseTaxPct: 20, conservativeTaxPct: 25, stressTaxPct: 30,
+  baseTaxPct: 20, conservativeTaxPct: 25, stressTaxPct: 30, taxMethod: "flat",
+  healthcareExtraGrowthPct: 0, socialSecurityCutPct: 22, socialSecurityCutYear: 2033,
   normalizedSpending: 40_000, currentMedicalInSpending: 0, permanentSpendingAdjustmentPct: 0,
   additionalChildSupport: 0, childSupportThroughAge: 27, childSupportEndYear: null,
   annualMortgagePayment: 10_000, mortgagePayoffYear: 2035,
@@ -152,6 +153,75 @@ assert.equal(ended[1].earnedIncome, 5_000); assert.equal(ended[2].earnedIncome, 
   assert.equal(loaded.isExample, false);
   assert.equal(loaded.pensionMonthlyBenefit, 0);
   assert.equal(loaded.pensionStartAge, 65);
+}
+// Federal brackets, checked against hand calculations.
+{
+  // A plan already in 2027 with no inflation isolates the tax arithmetic.
+  const now = { asOfYear: 2027, alexBirthYear: 1968, darleneBirthYear: 1968, livingCostBaseYear: 2027, healthcareCostBaseYear: 2027, baseInflationPct: 0, annualMortgagePayment: 0,
+    acaFamilyGrossPremium: 0, acaFamilySubsidyEstimate: 0, acaFamilyOutOfPocket: 0, alexSingleNetPremium: 0, alexSingleOutOfPocket: 0, darleneMedicareAnnualCost: 0, alexMedicareAnnualCost: 0, taxMethod: "brackets" as const };
+  const year = (patch: Partial<RetirementEngineInputs>, age = 59) => run({ ...now, ...patch }).selected.projection.find((y) => y.alexAge === age)!;
+  // $133,200 withdrawn: $100,000 taxable = 2,560 + 74,400 x 12% = 11,488.
+  const first = year({ normalizedSpending: 133_200 - 11_488 });
+  near(first.grossWithdrawal, 133_200); near(first.taxes, 11_488);
+  // Spending below the standard deduction is untaxed.
+  near(year({ normalizedSpending: 33_200 }).taxes, 0);
+  // $251,450 withdrawn: $218,250 taxable = 2,560 + 9,414 + 25,124 = 37,098.
+  near(year({ normalizedSpending: 251_450 - 37_098 }).taxes, 37_098);
+  // At 70, both are over 65 (deduction 36,600). Benefits 22,800 x 85% = 19,380 and pension 24,000 come first.
+  const later = year({ normalizedSpending: 90_000, pensionMonthlyBenefit: 2_000 }, 70);
+  near(later.socialSecurityTax + later.pensionTax, (19_380 + 24_000 - 36_600) * 0.10);
+  near(later.grossWithdrawal - later.taxes + 22_800 + 24_000, 90_000);
+  // Bridge wages use up the low brackets, so the withdrawal is taxed at higher rates.
+  const wages = { selectedStrategy: "bridge" as const, bridgeHoursPerWeek: 40, bridgeHourlyPay: 50, bridgeWeeksPerYear: 50, bridgeCommutingCosts: 0, bridgeEmployeePlusSpousePremium: 0, bridgeOutOfPocket: 0, normalizedSpending: 90_000 };
+  const working = year(wages);
+  near(working.taxes, working.grossWithdrawal * 0.12); near(working.grossWithdrawal, 10_000 / 0.88);
+  // Conservative taxes keep the saved 25/20 proportion.
+  near(run({ ...now, conservativeInflationPct: 0, selectedMarketCase: "conservative", normalizedSpending: 133_200 - 11_488 * 1.25 }).selected.projection[0].taxes, 11_488 * 1.25);
+  // Partly funded years tax only what is actually withdrawn.
+  const poor = year({ normalizedSpending: 133_200 - 11_488, coreAssets: 33_200, annualSaving: 0 });
+  near(poor.unfundedGap, 133_200 - 11_488 - 33_200);
+  // Brackets are indexed: doubling every price doubles the tax.
+  const indexed = run({ ...now, alexBirthYear: 1969, baseInflationPct: 100, normalizedSpending: 133_200 - 11_488 }).selected.projection[0];
+  near(indexed.taxes, 11_488 * 2);
+}
+// Healthcare can grow faster than general inflation; living costs do not change.
+{
+  const faster = run({ healthcareExtraGrowthPct: 2.5 }).selected.projection[0];
+  near(faster.healthcare, 6_000 * 1.045 ** 9); near(faster.livingExpenses, row.livingExpenses);
+  near(run({ healthcareExtraGrowthPct: 2.5, selectedMarketCase: "conservative" }).selected.projection[0].healthcare, 6_000 * 1.055 ** 9);
+}
+// The Social Security cut is a separate stress test and never changes the main result.
+{
+  const cut = run({ socialSecurityCutPct: 50, socialSecurityCutYear: 2038 });
+  assert.deepEqual(cut.selected, result.selected);
+  const rows = cut.stressTests.find((t) => t.name === "Social Security cut")!.summary.projection;
+  const plain = result.selected.projection;
+  assert.equal(rows.find((y) => y.year === 2037)!.alexSocialSecurity, plain.find((y) => y.year === 2037)!.alexSocialSecurity);
+  near(rows.find((y) => y.year === 2038)!.alexSocialSecurity, plain.find((y) => y.year === 2038)!.alexSocialSecurity / 2);
+  near(rows.find((y) => y.year === 2038)!.darleneSocialSecurity, plain.find((y) => y.year === 2038)!.darleneSocialSecurity / 2);
+  assert.equal(run({ socialSecurityCutPct: 101 }).selected.status, "INVALID INPUT");
+}
+// A bridge job that outlasts Darlene's Medicare start still pays her Medicare cost.
+{
+  const long = run({ selectedStrategy: "bridge", bridgeEndingAge: 64 }).selected.projection;
+  near(long.find((y) => y.year === 2032)!.healthcare, 2_500 * 1.02 ** 12);
+  near(long.find((y) => y.year === 2033)!.healthcare, 4_500 * 1.02 ** 13);
+}
+// Yearly gap: spending exactly the affordable budget lasts; a dollar more does not.
+for (const taxMethod of ["flat", "brackets"] as const) for (const coreAssets of [300_000, 1_000_000, 10_000_000]) {
+  const s = run({ taxMethod, coreAssets }).selected;
+  near(s.plannedLivingBudget, 30_000); near(s.yearlyGap!, s.plannedLivingBudget - s.affordableLivingBudget!);
+  assert.equal(s.yearlyGap! > 1, s.status === "RED");
+  const at = (budget: number) => run({ taxMethod, coreAssets, normalizedSpending: budget + 10_000 }).selected.maximumUnfundedGap;
+  assert.ok(at(s.affordableLivingBudget! - 0.02) <= 1); assert.ok(at(s.affordableLivingBudget! + 1) > 1);
+}
+assert.equal(run({ additionalChildSupport: 100 }).selected.yearlyGap, null);
+// Older saved plans keep the flat tax and general inflation until changed.
+{
+  const saved: Partial<RetirementEngineInputs> = { ...fixture };
+  delete saved.taxMethod; delete saved.healthcareExtraGrowthPct; delete saved.socialSecurityCutPct; delete saved.socialSecurityCutYear;
+  const loaded = asRetirementEngine(saved);
+  assert.equal(loaded.isExample, false); assert.deepEqual(loaded, fixture);
 }
 const contract = run({ selectedStrategy: "contract", contractIncomeAfterTax: 9_000 }).selected.projection;
 // Contract and bridge pay are in as-of-year dollars and rise from the as-of year (2020), not from retirement.
