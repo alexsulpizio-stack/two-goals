@@ -57,6 +57,8 @@ Set aside by Al: Darlene's wages have no end date and are not inflated. This onl
 
 Al wants results conservative (Dec 20, 2026). Done: 85% of Social Security is taxed at the scenario flat rate, and withdrawals come out at the start of each year before returns. Lean conservative on any future modeling choice.
 
+Added Dec 22, 2026: a pension with a start age ("Monthly pension before tax," "Pension start age"). It counts in every strategy, never rises with inflation, and is fully taxed at the scenario rate. Defaults to $0 at 65, so older saved plans are unchanged. Real amounts stay in the saved plan, never in this public repo.
+
 ## Workflow
 
 Auto-merge and auto-deploy are both enabled for this project by preference. Ship validated work rather than pausing for approval at each step — this does not extend to destructive operations or unrelated changes.

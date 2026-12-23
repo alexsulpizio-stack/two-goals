@@ -23,13 +23,17 @@ export type ProjectionYear = {
   healthcare: number;
   alexSocialSecurity: number;
   darleneSocialSecurity: number;
+  /** Pension before tax; fixed nominal amount. */
+  pension: number;
   earnedIncome: number;
   netCashNeed: number;
   grossWithdrawal: number;
-  /** Withdrawal taxes plus Social Security taxes. */
+  /** Withdrawal taxes plus Social Security and pension taxes. */
   taxes: number;
   /** Tax on 85% of Social Security at the scenario tax rate (the maximum taxable share). */
   socialSecurityTax: number;
+  /** Tax on the full pension at the scenario tax rate. */
+  pensionTax: number;
   contingencyOpening: number;
   contingencyUsed: number;
   coreEnding: number;
@@ -251,6 +255,11 @@ function socialSecurityAnnual(input: RetirementEngineInputs, person: "alex" | "d
   return monthly * 12 * Math.pow(1 + asRate(inflationPct), Math.max(0, year - input.asOfYear));
 }
 
+/** Conservative: the pension never rises with inflation. */
+function pensionAnnual(input: RetirementEngineInputs, alexAge: number) {
+  return alexAge >= input.pensionStartAge ? nonNegative(input.pensionMonthlyBenefit) * 12 : 0;
+}
+
 function healthcareAnnual(input: RetirementEngineInputs, strategy: RetirementStrategy, alexAge: number, year: number, inflationPct: number, multiplier: number) {
   const bridgeActive = strategyMath(strategy) === "bridge" && alexAge >= input.bridgeStartingAge && alexAge <= input.bridgeEndingAge;
   const baseCost = bridgeActive
@@ -347,18 +356,20 @@ function runScenario(
     const alexSocialSecurity = socialSecurityAnnual(input, "alex", input.alexClaimAge, age, year, activeCase.inflationPct);
     const darleneSocialSecurity = socialSecurityAnnual(input, "darlene", input.darleneClaimAge, darleneAge, year, activeCase.inflationPct);
     const earnedIncome = earnedIncomeAnnual(input, strategy, age, activeCase.inflationPct, year);
+    const pension = pensionAnnual(input, age);
     const coreOpening = core;
     const taxRate = Math.min(99.9999, Math.max(0, activeCase.taxPct)) / 100;
     // Conservative: up to 85% of Social Security can be federally taxable; tax that full share at the scenario rate.
     const socialSecurityTax = (alexSocialSecurity + darleneSocialSecurity) * SOCIAL_SECURITY_TAXABLE_SHARE * taxRate;
-    const netCashNeed = Math.max(0, livingExpenses + mortgage + healthcare + socialSecurityTax - alexSocialSecurity - darleneSocialSecurity - earnedIncome);
+    const pensionTax = pension * taxRate;
+    const netCashNeed = Math.max(0, livingExpenses + mortgage + healthcare + socialSecurityTax + pensionTax - alexSocialSecurity - darleneSocialSecurity - pension - earnedIncome);
     const grossWithdrawal = netCashNeed > 0 ? netCashNeed / (1 - taxRate) : 0;
     // Conservative timing: the year's withdrawal comes out at the start of the year, so it earns no return.
     const preWithdrawalCore = coreOpening;
     const withdrawnFromCore = Math.min(preWithdrawalCore, grossWithdrawal);
     const coreAfterWithdrawal = preWithdrawalCore - withdrawnFromCore;
     const coreReturn = coreAfterWithdrawal * returnRate;
-    const taxes = grossWithdrawal * taxRate + socialSecurityTax;
+    const taxes = grossWithdrawal * taxRate + socialSecurityTax + pensionTax;
     const netFundedByCore = withdrawnFromCore * (1 - taxRate);
     const contingencyOpening = contingency;
     const contingencyUsed = Math.min(contingencyOpening, Math.max(0, netCashNeed - netFundedByCore));
@@ -381,19 +392,21 @@ function runScenario(
       healthcare,
       alexSocialSecurity,
       darleneSocialSecurity,
+      pension,
       earnedIncome,
       netCashNeed,
       grossWithdrawal,
       taxes,
       socialSecurityTax,
+      pensionTax,
       contingencyOpening,
       contingencyUsed,
       coreEnding,
       contingencyEnding,
       totalEnding,
       unfundedGap,
-      magiProxy: Math.min(preWithdrawalCore, grossWithdrawal) + alexSocialSecurity + darleneSocialSecurity + earnedIncome - nonNegative(input.darleneNetWages) + nonNegative(input.darleneGrossWages),
-      surplusNotReinvested: Math.max(0, alexSocialSecurity + darleneSocialSecurity + earnedIncome - socialSecurityTax - livingExpenses - mortgage - healthcare),
+      magiProxy: Math.min(preWithdrawalCore, grossWithdrawal) + alexSocialSecurity + darleneSocialSecurity + pension + earnedIncome - nonNegative(input.darleneNetWages) + nonNegative(input.darleneGrossWages),
+      surplusNotReinvested: Math.max(0, alexSocialSecurity + darleneSocialSecurity + pension + earnedIncome - socialSecurityTax - pensionTax - livingExpenses - mortgage - healthcare),
     });
 
     core = coreEnding;
@@ -485,6 +498,7 @@ export function validateRetirementInputs(input: RetirementEngineInputs): string[
   if (!["base", "conservative", "sequence"].includes(input.selectedMarketCase)) warnings.push("Select a supported market case.");
   if (!Number.isInteger(input.retirementAge) || input.retirementAge < 55 || input.retirementAge > 60) warnings.push("Retirement age must be 55–60.");
   if (![62, 67, 70].includes(input.alexClaimAge) || ![62, 67, 70].includes(input.darleneClaimAge)) warnings.push("Social Security claim ages must be 62, 67 or 70; unsupported ages are not assigned another benefit.");
+  if (!Number.isInteger(input.pensionStartAge) || input.pensionStartAge < 55 || input.pensionStartAge > 100) warnings.push("Pension start age must be 55–100.");
   if (!Number.isInteger(input.maximumPlanningAge) || input.maximumPlanningAge < (input.selectedStrategy === "age60" ? 60 : input.retirementAge) || input.maximumPlanningAge > 100) warnings.push("Maximum modeled age must be from retirement age to 100.");
   if (!Number.isInteger(input.targetPlanningAge) || input.targetPlanningAge < 55 || input.targetPlanningAge > 100) warnings.push("Main planning age must be 55–100.");
   for (const tax of [input.baseTaxPct, input.conservativeTaxPct, input.stressTaxPct, input.bridgeTaxPct]) {

@@ -12,6 +12,7 @@ const fixture: RetirementEngineInputs = {
   alexBirthYear: 1970, darleneBirthYear: 1968,
   coreAssets: 1_000_000, annualSaving: 10_000, contractIncomeAfterTax: 0,
   projectIncomeAfterTax: 0, projectIncomeEndYear: null,
+  pensionMonthlyBenefit: 0, pensionStartAge: 65,
   livingCostBaseYear: 2020, healthcareCostBaseYear: 2020,
   darleneNetWages: 0, darleneGrossWages: 0, useLifeInsurance: false,
   lifeInsuranceCashValue: 20_000, targetPlanningAge: 90, maximumPlanningAge: 100,
@@ -123,6 +124,35 @@ assert.ok(project.projection.every((y) => y.earnedIncome === 5_000));
 assert.deepEqual(run({ projectIncomeAfterTax: 5_000, targetPlanningAge: 95 }).selected.projection, project.projection);
 const ended = run({ projectIncomeAfterTax: 5_000, projectIncomeEndYear: 2030 }).selected.projection;
 assert.equal(ended[1].earnedIncome, 5_000); assert.equal(ended[2].earnedIncome, 0);
+// Pension: fixed nominal, fully taxed at the scenario rate, from the start age onward, in every strategy.
+{
+  const before = result.selected.projection;
+  const pension = run({ pensionMonthlyBenefit: 500, pensionStartAge: 65 }).selected.projection;
+  assert.ok(before.every((year) => year.pension === 0 && year.pensionTax === 0));
+  assert.ok(pension.every((year) => year.pension === (year.alexAge >= 65 ? 6_000 : 0)));
+  near(pension.find((year) => year.alexAge === 65)!.pensionTax, 1_200);
+  assert.deepEqual(pension.filter((year) => year.alexAge < 65), before.filter((year) => year.alexAge < 65));
+  const at = (rows: typeof before, age: number) => rows.find((year) => year.alexAge === age)!;
+  // Before tax, the pension replaces the same gross amount of savings withdrawals.
+  near(at(before, 65).grossWithdrawal - at(pension, 65).grossWithdrawal, 6_000);
+  near(at(before, 65).taxes, at(pension, 65).taxes);
+  near(at(pension, 65).magiProxy, at(before, 65).magiProxy);
+  near(at(run({ pensionMonthlyBenefit: 500, selectedMarketCase: "conservative" }).selected.projection, 80).pensionTax, 1_500);
+  for (const selectedStrategy of ["bridge", "contract", "stress"] as const) {
+    assert.equal(at(run({ pensionMonthlyBenefit: 500, selectedStrategy }).selected.projection, 70).pension, 6_000);
+  }
+  assert.equal(at(run({ pensionMonthlyBenefit: 500, pensionStartAge: 70 }).selected.projection, 69).pension, 0);
+  assert.equal(run({ pensionMonthlyBenefit: -500 }).selected.projection.at(-1)!.pension, 0);
+  assert.equal(run({ pensionMonthlyBenefit: 500, pensionStartAge: 65.5 }).selected.status, "INVALID INPUT");
+  assert.equal(run({ pensionStartAge: 0 }).selected.status, "INVALID INPUT");
+  // Saved plans from before this field load unchanged and are not marked as example data.
+  const saved: Partial<RetirementEngineInputs> = { ...fixture };
+  delete saved.pensionMonthlyBenefit; delete saved.pensionStartAge;
+  const loaded = asRetirementEngine(saved);
+  assert.equal(loaded.isExample, false);
+  assert.equal(loaded.pensionMonthlyBenefit, 0);
+  assert.equal(loaded.pensionStartAge, 65);
+}
 const contract = run({ selectedStrategy: "contract", contractIncomeAfterTax: 9_000 }).selected.projection;
 // Contract and bridge pay are in as-of-year dollars and rise from the as-of year (2020), not from retirement.
 near(contract[0].earnedIncome, 9_000 * 1.02 ** 9); near(contract[1].earnedIncome, 9_000 * 1.02 ** 10);
