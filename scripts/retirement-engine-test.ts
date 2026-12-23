@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { bridgeEffectiveAnnualValue, coreAssetsAtRetirement, runRetirementEngine } from "../src/lib/retirement-engine";
+import { bridgeEffectiveAnnualValue, coreAssetsAtRetirement, stopDateLabel, runRetirementEngine } from "../src/lib/retirement-engine";
 import { asRetirementEngine } from "../src/lib/retirement-inputs";
 import { defaultRetirementEngine, type RetirementEngineInputs } from "../src/lib/types";
 
@@ -301,4 +301,10 @@ assert.equal(run({ darleneMedicareStartYear: 2050 }).selected.status, "INVALID I
 assert.equal(run({ maximumPlanningAge: 101 }).selected.status, "INVALID INPUT");
 assert.equal(run({ retirementAge: NaN }).selected.status, "INVALID INPUT");
 assert.equal(run({ baseTaxPct: 100 }).selected.status, "INVALID INPUT");
+// Stop-date labels must match the model: the last pay year is the year before the first retirement year.
+for (const age of [55, 59, 60]) {
+  const { selected } = run({ retirementAge: age });
+  assert.equal(stopDateLabel(age, fixture.alexBirthYear), `End of ${selected.retirementYear - 1} (age ${age - 1})`);
+  assert.equal(selected.projection[0].year, selected.retirementYear);
+}
 console.log("retirement engine: synthetic formula, horizon, strategy, income, support, and saved-input regressions passed");

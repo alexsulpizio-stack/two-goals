@@ -103,7 +103,7 @@ When AI Gateway is used, requests explicitly disable prompt training. Guide send
 
 ## Retirement decision engine
 
-The Decision Engine replaces the former binary Independence calculation. It compares full retirement, an optional part-time healthcare bridge job, optional contract work, a combined D stress case, and the age-60 fallback across retirement ages 55 through 60.
+The Decision Engine replaces the former binary Independence calculation. It compares full retirement, an optional part-time healthcare bridge job, optional contract work, a combined D stress case, and the latest-stop-date fallback across six year-end stop dates (the saved `retirementAge` values 55 through 60).
 
 Fresh sessions use clearly labeled synthetic example financial values, not household records. Existing saved financial inputs are preserved without replacement. This cleanup removes personal default figures from the current source; it does not rewrite earlier Git history.
 

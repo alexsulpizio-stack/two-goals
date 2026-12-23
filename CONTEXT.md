@@ -70,6 +70,8 @@ Changed Dec 22, 2026, after a full audit (approved by Al):
 - Removed the "Use approved timing" button: it would have changed Al's chosen planning age.
 - Older saved plans load with the flat tax and no extra healthcare growth, so nothing changes until those inputs are set.
 
+Stop-date labels (Dec 22, 2026): a saved `retirementAge` of N has always meant pay ends December 31 of the year before the primary person turns N, at age N - 1. Screens now show that stop date instead of the bare age. Only labels changed; the math and saved values did not. The chosen date is kept in the saved plan and the private project notes, not here.
+
 ## Workflow
 
 Auto-merge and auto-deploy are both enabled for this project by preference. Ship validated work rather than pausing for approval at each step — this does not extend to destructive operations or unrelated changes.
