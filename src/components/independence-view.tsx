@@ -217,6 +217,7 @@ export function IndependenceView() {
             <DetailRow label="Healthcare" value={formatModelMoney(selected.firstYearHealthcare)} />
             <DetailRow label="Alex Social Security" value={formatModelMoney(selected.projection[0]?.alexSocialSecurity ?? 0)} />
             <DetailRow label="Darlene Social Security" value={formatModelMoney(selected.projection[0]?.darleneSocialSecurity ?? 0)} />
+            <DetailRow label="Pension before tax" value={formatModelMoney(selected.projection[0]?.pension ?? 0)} />
             <DetailRow label="Net earned, contract, or project income" value={formatModelMoney(selected.firstYearEarnedIncome)} />
             <DetailRow label="Required gross withdrawal" value={formatModelMoney(selected.firstYearGrossWithdrawal)} emphasis />
           </div>
@@ -269,6 +270,8 @@ export function IndependenceView() {
             <NumberField id="engine-contract-income" label="Annual after-tax contract income" hint="In as-of-year dollars; rises with inflation from the as-of year. Used only when Contract work is selected; default is zero." value={input.contractIncomeAfterTax} onChange={(value) => updateInput({ contractIncomeAfterTax: value })} />
             <NumberField id="engine-project-income" label="Annual net project income" hint="Optional, fixed nominal income in every strategy. Default is zero; no speculative business income is assumed." value={input.projectIncomeAfterTax} onChange={(value) => updateInput({ projectIncomeAfterTax: value })} />
             <NullableYearField id="engine-project-income-end-year" label="Project income end calendar year" hint="Inclusive. Blank means the full modeled horizon, not just the main planning age. Surplus income is not reinvested." value={input.projectIncomeEndYear} onChange={(value) => updateInput({ projectIncomeEndYear: value })} />
+            <NumberField id="engine-pension-monthly" label="Monthly pension before tax" hint="Counted in every strategy from the start age. Stays the same dollar amount for life (no inflation increases) and is fully taxed at the scenario rate." value={input.pensionMonthlyBenefit} onChange={(value) => updateInput({ pensionMonthlyBenefit: value })} step={0.01} />
+            <NumberField id="engine-pension-start-age" label="Pension start age (Alex)" hint="Paid for the full year Alex reaches this age. Use the age that matches the monthly amount on the pension statement." value={input.pensionStartAge} onChange={(value) => updateInput({ pensionStartAge: value })} min={55} max={100} />
             <NumberField id="engine-darlene-net-wages" label="Darlene net wages available" hint="Set to zero when the core case should not depend on spouse wages." value={input.darleneNetWages} onChange={(value) => updateInput({ darleneNetWages: value })} />
             <NumberField id="engine-darlene-gross-wages" label="Darlene gross wages for income diagnostic" hint="Partial income proxy only—not ACA MAGI. No income-dependent subsidy calculation." value={input.darleneGrossWages} onChange={(value) => updateInput({ darleneGrossWages: value })} />
             <NumberField id="engine-as-of-year" label="As-of year" value={input.asOfYear} onChange={(value) => updateInput({ asOfYear: value })} />
@@ -371,7 +374,7 @@ export function IndependenceView() {
             <NumberField id="engine-conservative-return" label="Conservative nominal return" suffix="%" value={input.conservativeReturnPct} onChange={(value) => updateInput({ conservativeReturnPct: value })} step={0.1} />
             <NumberField id="engine-base-inflation" label="Base inflation" suffix="%" value={input.baseInflationPct} onChange={(value) => updateInput({ baseInflationPct: value })} step={0.1} />
             <NumberField id="engine-conservative-inflation" label="Conservative inflation" suffix="%" value={input.conservativeInflationPct} onChange={(value) => updateInput({ conservativeInflationPct: value })} step={0.1} />
-            <NumberField id="engine-base-tax" label="Base effective tax rate" suffix="%" hint="Applied to savings withdrawals and to 85% of Social Security." value={input.baseTaxPct} onChange={(value) => updateInput({ baseTaxPct: value })} min={0} max={95} step={0.1} />
+            <NumberField id="engine-base-tax" label="Base effective tax rate" suffix="%" hint="Applied to savings withdrawals, the pension, and 85% of Social Security." value={input.baseTaxPct} onChange={(value) => updateInput({ baseTaxPct: value })} min={0} max={95} step={0.1} />
             <NumberField id="engine-conservative-tax" label="Conservative tax rate" suffix="%" value={input.conservativeTaxPct} onChange={(value) => updateInput({ conservativeTaxPct: value })} min={0} max={95} step={0.1} />
             <NumberField id="engine-stress-inflation" label="Stress inflation" suffix="%" value={input.stressInflationPct} onChange={(value) => updateInput({ stressInflationPct: value })} step={0.1} />
             <NumberField id="engine-stress-tax" label="Stress tax rate" suffix="%" value={input.stressTaxPct} onChange={(value) => updateInput({ stressTaxPct: value })} min={0} max={95} step={0.1} />

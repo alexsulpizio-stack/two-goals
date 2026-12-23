@@ -51,6 +51,10 @@ export type RetirementEngineInputs = {
   contractIncomeAfterTax: number;
   projectIncomeAfterTax: number;
   projectIncomeEndYear: number | null;
+  /** Monthly pension before tax. Fixed in nominal dollars: no cost-of-living increases. */
+  pensionMonthlyBenefit: number;
+  /** Alex's age when the pension starts; paid for the full year he reaches it, like Social Security. */
+  pensionStartAge: number;
   livingCostBaseYear: number;
   healthcareCostBaseYear: number;
   darleneNetWages: number;
@@ -201,6 +205,7 @@ export const defaultRetirementEngine: RetirementEngineInputs = {
   alexBirthYear: 1970, darleneBirthYear: 1968,
   coreAssets: 1_000_000, annualSaving: 10_000, contractIncomeAfterTax: 0,
   projectIncomeAfterTax: 0, projectIncomeEndYear: null,
+  pensionMonthlyBenefit: 0, pensionStartAge: 65,
   livingCostBaseYear: 2020, healthcareCostBaseYear: 2020,
   darleneNetWages: 0, darleneGrossWages: 0, useLifeInsurance: false,
   lifeInsuranceCashValue: 20_000, targetPlanningAge: 90, maximumPlanningAge: 100,

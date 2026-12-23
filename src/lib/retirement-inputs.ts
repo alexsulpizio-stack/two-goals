@@ -4,7 +4,7 @@ import { defaultRetirementEngine, type RetirementEngineInputs } from "./types";
 const NEW_CONTROLS = new Set([
   "isExample", "projectIncomeAfterTax", "projectIncomeEndYear", "livingCostBaseYear",
   "healthcareCostBaseYear", "childSupportEndYear", "stressChildSupportEndYear",
-  "currentMedicalInSpending",
+  "currentMedicalInSpending", "pensionMonthlyBenefit", "pensionStartAge",
 ]);
 
 /** Add missing controls only. Never reset persisted financial values or infer support dates. */
